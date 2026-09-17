@@ -14,6 +14,10 @@ testthat::test_that("the session model preserves products and priority selection
     data$products[[1]]$deep_dive$probability_estimates[[1]]$validation_status,
     "valid"
   )
+  testthat::expect_equal(
+    data$products[[1]]$deep_dive$outcome_definition$remission_hiv_rna_threshold_text,
+    "<50 copies/mL or below the assay limit of detection"
+  )
 })
 
 testthat::test_that("session validation catches labels, components, and priority overflow", {
@@ -54,6 +58,10 @@ testthat::test_that("normalized tables use one row per product and estimate", {
   testthat::expect_equal(nrow(tables$probability_estimates), 4L)
   testthat::expect_equal(nrow(tables$remission_duration_estimates), 6L)
   testthat::expect_equal(nrow(tables$rebound_and_disengagement), 2L)
+  testthat::expect_equal(
+    tables$outcome_definitions$remission_hiv_rna_threshold_text[[1]],
+    "<50 copies/mL or below the assay limit of detection"
+  )
   testthat::expect_true(all(c("p5_percent", "p50_percent", "p95_percent") %in%
     names(tables$probability_estimates)))
   testthat::expect_equal(nrow(tables$monitoring_schedule), 18L)

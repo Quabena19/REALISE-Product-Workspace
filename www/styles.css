@@ -190,6 +190,71 @@ body {
   padding: 18px;
 }
 
+.definition-carryover {
+  background: #edf7f7;
+  border: 1px solid #b9dddd;
+  border-left: 5px solid var(--realise-teal);
+  border-radius: 10px;
+  margin: 0 0 22px;
+  padding: 18px;
+}
+
+.definition-carryover-heading {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.definition-carryover-heading h4 {
+  color: var(--realise-navy);
+  margin: 0;
+}
+
+.definition-carryover-heading span {
+  background: #d5eceb;
+  border-radius: 999px;
+  color: var(--realise-teal);
+  font-size: 0.78rem;
+  font-weight: 750;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+.definition-carryover-instruction {
+  color: #344b5d;
+  margin: 10px 0 14px;
+}
+
+.definition-carryover-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.definition-carryover-item {
+  background: #ffffff;
+  border: 1px solid #cee3e3;
+  border-radius: 8px;
+  min-width: 0;
+  padding: 11px 12px;
+}
+
+.definition-carryover-item dt {
+  color: var(--realise-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.definition-carryover-item dd {
+  color: #193247;
+  font-size: 0.98rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .product-editor-header,
 .deep-dive-header {
   align-items: flex-start;
@@ -659,7 +724,8 @@ details.component-details summary {
 @media (max-width: 1050px) {
   .field-grid.two-column,
   .percentile-inputs,
-  .duration-grid {
+  .duration-grid,
+  .definition-carryover-grid {
     grid-template-columns: 1fr;
   }
 

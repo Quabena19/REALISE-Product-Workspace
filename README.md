@@ -1,6 +1,6 @@
 # REALISE Product Workspace
 
-Version 0.2.0
+Version 0.3.0
 
 This is a facilitator-operated R Shiny application for the REALISE expert elicitation interview. The facilitator runs the application locally, shares the application window, enters the expert's judgments, and asks the expert to verify each visible product and estimate.
 
@@ -13,6 +13,8 @@ This is a facilitator-operated R Shiny application for the REALISE expert elicit
 - Selection of no more than three products for detailed assessment
 - Automatic carry-forward of product identifiers, labels, components, intended outcomes, availability, and setting
 - Product-specific eligibility, delivery, infrastructure, and outcome-definition fields
+- Free-text plasma HIV RNA threshold criteria for remission success
+- Read-only carry-forward of each product's Section 4 outcome definition into Section 5
 - Conditional eradication and ART-free viral remission pathways
 - P5, P50, and P95 probability estimates with range and ordering validation
 - Remission-duration estimates with weeks, months, years, permanent or lifelong, and unable-to-judge options
@@ -96,7 +98,7 @@ For example, session `EXP-001` saved at 14:35:20 UTC is written to a folder name
 - `closing.csv`
 - `validation_report.txt`
 
-While a coded session is active, the application also updates `data/autosave/<session_code>_autosave.json` approximately every 30 seconds. Version 0.2.0 does not yet restore an autosave through the interface; the JSON preserves the record for recovery or programmatic restoration.
+While a coded session is active, the application also updates `data/autosave/<session_code>_autosave.json` approximately every 30 seconds. Version 0.3.0 does not yet restore an autosave through the interface; the JSON preserves the record for recovery or programmatic restoration.
 
 If the app is moved to another computer or the Box synchronization location changes, set the output folder before launching the app:
 
@@ -118,11 +120,12 @@ The **Download CSV and JSON bundle** button produces the same files in a ZIP arc
 - The application does not record audio. Manage consent and audio recording through the approved interview platform and study procedures.
 - If deployed to a server later, complete institutional security, access-control, retention, and backup review before collecting data.
 
-## Instrument decisions represented in Version 0.2.0
+## Instrument decisions represented in Version 0.3.0
 
 - The first three products are selected for detailed assessment by default, but the facilitator may change the selection. The application enforces a maximum of three.
 - Condition judgments use an open response first and structured prompts second.
 - The operational outcome section includes an explicit assessment point because the probability question refers to an assessment point; investigators should confirm the common or product-specific time-point rule during the pilot.
+- Section 5 displays the applicable assessment point and operational outcome definition entered in Section 4 as a read-only product-specific summary; revisions remain centralized in Section 4.
 - Probability judgments use numeric entry rather than sliders to preserve exact values and reduce visual anchoring.
 - Monitoring is split into tests, frequency, care setting, and escalation or stopping rules to preserve the information requested in the facilitator instruction.
 - Missing scientific judgments remain blank or are marked unable to judge. The application never imputes, estimates, or silently corrects them.

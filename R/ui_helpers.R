@@ -293,12 +293,15 @@ conditions_product_ui <- function(product_id) {
             )
           )
         ),
-        numericInput(
+        textAreaInput(
           paste0(prefix, "remission_threshold"),
-          "Plasma HIV RNA threshold for remission success, copies per mL",
-          value = NA,
-          min = 0,
-          step = 1,
+          "Plasma HIV RNA threshold for remission success, copies per mL (free text)",
+          value = "",
+          rows = 2,
+          placeholder = paste(
+            "For example: <50 copies/mL, below the assay limit of detection,",
+            "or another product-specific criterion"
+          ),
           width = "100%"
         )
       )
@@ -327,7 +330,11 @@ probability_block_ui <- function(product_id, outcome_key, outcome_label) {
     class = "estimate-block",
     h4(paste0(outcome_label, " probability")),
     p(
-      "Among 100 eligible recipients who receive every component as intended and discontinue ART under the planned monitoring protocol, how many achieve this outcome?",
+      paste(
+        "At the assessment point shown above, among 100 eligible recipients who receive every",
+        "component as intended and discontinue ART under the planned monitoring protocol,",
+        "how many achieve this outcome?"
+      ),
       class = "question-text"
     ),
     div(
@@ -402,6 +409,97 @@ duration_entry_ui <- function(product_id, percentile, label) {
   )
 }
 
+format_definition_duration <- function(definition) {
+  response_type <- clean_text(definition$remission_success_type)[1]
+  if (identical(response_type, "numeric")) {
+    value <- safe_number(definition$remission_success_duration_value)
+    unit <- choice_label(definition$remission_success_duration_unit, DURATION_UNITS)
+    if (is.na(value)) {
+      return("Duration selected; value not yet specified")
+    }
+    return(paste(format(value, trim = TRUE, scientific = FALSE), unit))
+  }
+  switch(
+    response_type,
+    permanent = "Permanent or lifelong",
+    unable = "Unable to judge",
+    "Not yet specified"
+  )
+}
+
+outcome_definition_carryover_ui <- function(definition, outcome_code) {
+  assessment_value <- safe_number(definition$assessment_point_value)
+  assessment_unit <- choice_label(definition$assessment_point_unit, DURATION_UNITS)
+  assessment_text <- if (is.na(assessment_value)) {
+    "Not yet specified"
+  } else {
+    paste(format(assessment_value, trim = TRUE, scientific = FALSE), assessment_unit)
+  }
+
+  outcome_code <- clean_text(outcome_code)[1]
+  outcome_text <- choice_label(outcome_code, OUTCOME_CHOICES)
+  if (!nzchar(outcome_text)) {
+    outcome_text <- "Not yet specified"
+  }
+
+  items <- list(
+    list(label = "Intended outcome", value = outcome_text),
+    list(label = "Assessment point after ART interruption", value = assessment_text)
+  )
+
+  if (outcome_code %in% c("R", "B", "U")) {
+    threshold <- clean_text(definition$remission_hiv_rna_threshold_text)[1]
+    items <- c(
+      items,
+      list(
+        list(
+          label = "Minimum ART-free duration defining remission success",
+          value = format_definition_duration(definition)
+        ),
+        list(
+          label = "Plasma HIV RNA threshold for remission success",
+          value = if (nzchar(threshold)) threshold else "Not yet specified"
+        )
+      )
+    )
+  }
+
+  if (outcome_code %in% c("E", "B", "U")) {
+    criterion <- clean_text(definition$eradication_observable_criterion)[1]
+    items <- c(
+      items,
+      list(list(
+        label = "Observable criterion for eradication success",
+        value = if (nzchar(criterion)) criterion else "Not yet specified"
+      ))
+    )
+  }
+
+  div(
+    class = "definition-carryover",
+    div(
+      class = "definition-carryover-heading",
+      h4("Section 4 definition carried forward"),
+      span("Read-only summary")
+    ),
+    p(
+      "Use these product-specific definitions when making the effectiveness judgments below.",
+      class = "definition-carryover-instruction"
+    ),
+    tags$dl(
+      class = "definition-carryover-grid",
+      lapply(items, function(item) {
+        div(
+          class = "definition-carryover-item",
+          tags$dt(item$label),
+          tags$dd(item$value)
+        )
+      })
+    ),
+    p("To revise these definitions, return to Section 4: Conditions.", class = "help-block")
+  )
+}
+
 effectiveness_product_ui <- function(product_id) {
   outcome_input <- paste0("input.product_outcome_", product_id)
   prefix <- paste0("p", product_id, "_")
@@ -413,6 +511,7 @@ effectiveness_product_ui <- function(product_id) {
       span(class = "product-id-badge", paste0("P", product_id)),
       h3(textOutput(paste0("product_heading_effectiveness_", product_id), inline = TRUE))
     ),
+    uiOutput(paste0("effectiveness_definition_", product_id)),
     conditionalPanel(
       condition = paste0(outcome_input, " == 'E' || ", outcome_input, " == 'B'"),
       probability_block_ui(product_id, "eradication", "Eradication")

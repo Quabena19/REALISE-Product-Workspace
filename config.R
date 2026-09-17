@@ -1,7 +1,7 @@
 APP_CONFIG <- list(
   app_title = "REALISE Product Workspace",
-  app_version = "0.2.0",
-  schema_version = "1.0.0",
+  app_version = "0.3.0",
+  schema_version = "1.1.0",
   default_product_count = 3L,
   minimum_product_target = 3L,
   maximum_product_count = 5L,

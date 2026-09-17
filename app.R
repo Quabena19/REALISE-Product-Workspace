@@ -346,7 +346,11 @@ ui <- navbarPage(
       section_header(
         "5",
         "Product effectiveness and durability",
-        "Elicit the expert's plausible uncertainty bounds, best estimate, remission duration, and assumptions about rebound and disengagement."
+        paste(
+          "Review the product-specific definition carried forward from Section 4, then elicit",
+          "plausible uncertainty bounds, the best estimate, remission duration, and assumptions",
+          "about rebound and disengagement."
+        )
       ),
       div(
         class = "panel-card",
@@ -549,6 +553,12 @@ server <- function(input, output, session) {
       output[[paste0("product_heading_conditions_", id)]] <- renderText(heading_text())
       output[[paste0("product_heading_effectiveness_", id)]] <- renderText(heading_text())
       output[[paste0("product_heading_monitoring_", id)]] <- renderText(heading_text())
+
+      output[[paste0("effectiveness_definition_", id)]] <- renderUI({
+        definition <- collect_outcome_definition(input, id)
+        outcome_code <- clean_text(input[[paste0("product_outcome_", id)]])[1]
+        outcome_definition_carryover_ui(definition, outcome_code)
+      })
 
       for (outcome_key in c("eradication", "remission")) {
         local({

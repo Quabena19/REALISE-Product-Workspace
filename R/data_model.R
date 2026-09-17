@@ -101,9 +101,9 @@ collect_outcome_definition <- function(input, product_id) {
     remission_success_duration_unit = clean_text(
       get_input(input, paste0("p", product_id, "_remission_success_duration_unit"), "months")
     )[1],
-    remission_hiv_rna_threshold_copies_ml = safe_number(
-      get_input(input, paste0("p", product_id, "_remission_threshold"), NA_real_)
-    ),
+    remission_hiv_rna_threshold_text = clean_text(
+      get_input(input, paste0("p", product_id, "_remission_threshold"), "")
+    )[1],
     eradication_observable_criterion = clean_text(
       get_input(input, paste0("p", product_id, "_eradication_criterion"), "")
     )[1]
@@ -453,7 +453,7 @@ session_to_tables <- function(data) {
       remission_success_type = definition$remission_success_type,
       remission_success_duration_value = definition$remission_success_duration_value,
       remission_success_duration_unit = definition$remission_success_duration_unit,
-      remission_hiv_rna_threshold_copies_ml = definition$remission_hiv_rna_threshold_copies_ml,
+      remission_hiv_rna_threshold_text = definition$remission_hiv_rna_threshold_text,
       eradication_observable_criterion = definition$eradication_observable_criterion
     )
 
@@ -531,7 +531,7 @@ session_to_tables <- function(data) {
       c(
         "product_id", "product_label", "assessment_point_value", "assessment_point_unit",
         "remission_success_type", "remission_success_duration_value",
-        "remission_success_duration_unit", "remission_hiv_rna_threshold_copies_ml",
+        "remission_success_duration_unit", "remission_hiv_rna_threshold_text",
         "eradication_observable_criterion"
       )
     ),
