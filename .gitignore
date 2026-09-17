@@ -1,0 +1,16 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+.DS_Store
+Thumbs.db
+
+data/autosave/*
+!data/autosave/README.txt
+
+data/sessions/*
+!data/sessions/README.txt
+
+exports/
+*.zip
