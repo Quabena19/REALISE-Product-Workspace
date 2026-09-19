@@ -6,8 +6,10 @@ if (!nzchar(project_root)) {
 source(file.path(project_root, "config.R"), local = FALSE)
 source(file.path(project_root, "R", "constants.R"), local = FALSE)
 source(file.path(project_root, "R", "helpers.R"), local = FALSE)
+source(file.path(project_root, "R", "lifecycle.R"), local = FALSE)
 source(file.path(project_root, "R", "data_model.R"), local = FALSE)
 source(file.path(project_root, "R", "export_helpers.R"), local = FALSE)
+source(file.path(project_root, "R", "aggregation.R"), local = FALSE)
 
 make_mock_input <- function() {
   list(

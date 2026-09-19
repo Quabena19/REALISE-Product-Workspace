@@ -115,6 +115,14 @@ validate_duration_triplet <- function(triplet) {
   if (!all(required_names %in% names(triplet))) {
     stop("Duration triplet must contain p5, p50, and p95.", call. = FALSE)
   }
+  invalid <- vapply(required_names, function(q) {
+    item <- triplet[[q]]
+    value <- safe_number(item$value)
+    identical(item$type, "numeric") && !is.na(value) &&
+      (!is.finite(value) || value < 0 || !item$unit %in% c("weeks", "months", "years"))
+  }, logical(1))
+  if (any(invalid)) return(list(status = "invalid", message = "Numeric durations must be finite and nonnegative, with a valid unit.",
+                                months = stats::setNames(rep(NA_real_, 3L), required_names)))
 
   normalized <- vapply(
     required_names,

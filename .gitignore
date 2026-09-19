@@ -14,3 +14,7 @@ data/sessions/*
 
 exports/
 *.zip
+renv/library/
+renv/staging/
+renv/cache/
+qc_output/

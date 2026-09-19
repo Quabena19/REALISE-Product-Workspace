@@ -61,7 +61,8 @@ testthat::test_that("interview save writes a complete timestamped folder", {
   )
 
   testthat::expect_true(dir.exists(session_directory))
-  testthat::expect_match(basename(session_directory), "^EXP-TEST-001_[0-9]{8}_[0-9]{6}")
+  testthat::expect_match(basename(session_directory), "^r0001_draft_")
+  testthat::expect_match(basename(dirname(session_directory)), "^EXP-TEST-001_")
   testthat::expect_true(all(file.exists(file.path(session_directory, expected_files))))
 })
 

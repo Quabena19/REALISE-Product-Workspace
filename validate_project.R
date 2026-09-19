@@ -1,4 +1,6 @@
 project_root <- normalizePath(".", winslash = "/", mustWork = TRUE)
+source(file.path("R", "runtime.R"))
+require_study_runtime()
 
 required_files <- c(
   "app.R",
@@ -19,18 +21,15 @@ if (length(missing_files) > 0L) {
   stop("Missing required project files: ", paste(missing_files, collapse = ", "), call. = FALSE)
 }
 
-r_files <- list.files(
-  project_root,
-  pattern = "\\.[Rr]$",
-  recursive = TRUE,
-  full.names = TRUE
-)
+r_files <- c(list.files(project_root, pattern = "\\.[Rr]$", full.names = TRUE),
+             list.files(file.path(project_root, "R"), pattern = "\\.[Rr]$", full.names = TRUE),
+             list.files(file.path(project_root, "tests"), pattern = "\\.[Rr]$", full.names = TRUE, recursive = TRUE))
 for (file in r_files) {
   parse(file = file, keep.source = TRUE)
 }
 message("R syntax check passed for ", length(r_files), " files.")
 
-required_packages <- c("shiny", "jsonlite", "zip", "testthat")
+required_packages <- c("shiny", "jsonlite", "zip", "uuid", "testthat")
 missing_packages <- required_packages[!vapply(
   required_packages,
   requireNamespace,

@@ -127,7 +127,11 @@ product_editor_ui <- function(product_id) {
       ),
       column(
         width = 8,
-        uiOutput(paste0("product_components_ui_", product_id))
+        checkboxGroupInput(paste0("product_components_", product_id),
+                           "Component or components",
+                           choices = stats::setNames(COMPONENT_LIBRARY$code,
+                             paste0(COMPONENT_LIBRARY$code, " - ", COMPONENT_LIBRARY$component)),
+                           selected = character(), inline = TRUE)
       )
     ),
     fluidRow(

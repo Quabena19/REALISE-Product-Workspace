@@ -1,2 +1,3 @@
-Automatic session checkpoints are written to this directory while the app is running.
-Use coded session identifiers and store the project only in an approved location.
+Legacy placeholder only. Version 0.4.0 recovery snapshots are stored outside the
+project under the per-computer REALISE data directory shown on Start.
+Do not distribute interview responses with the application code.

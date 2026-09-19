@@ -23,8 +23,9 @@
 
 ## Application-specific operational fields
 
-- `session_code`, `interview_date`, and `facilitator_initials` support session management and are exported to `session.csv`.
-- The primary save action writes `session.json`, all normalized CSV tables, and `validation_report.txt` to a unique coded-session-and-timestamp subfolder within the configured WashU Box `Interview_files` directory.
+- `session_uuid`, `session_code`, `interview_date`, and `facilitator_id` support session management and appear in every CSV schema. The original `facilitator_initials` field is retained in the session record for compatibility; the UI now asks for an assigned facilitator ID.
+- Draft/final save actions write a new revision under the full session UUID. Each bundle includes `session.json`, all normalized CSV tables, `validation_report.txt`, and a completion/checksum manifest. App, instrument and schema versions accompany each table.
+- `workspace.inputs` stores the recoverable form state; it is not an analysis table. Inapplicable hidden answers are excluded from the canonical product data and normalized CSVs.
 - The explicit assessment-point value and unit operationalize the Q11 phrase “at the assessment point recorded in the outcome definition.” This should be confirmed during the pilot.
 - The plasma HIV RNA threshold is stored as free text in `remission_hiv_rna_threshold_text`, allowing quantitative thresholds, assay-limit language, or other product-specific criteria without forced numeric conversion.
 - Monitoring schedule information is separated into tests, frequency, care setting, and escalation or stopping rules because the Q14 facilitator instruction requests each element.

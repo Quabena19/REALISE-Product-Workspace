@@ -7,9 +7,8 @@ if (length(file_argument) == 1L) {
   setwd(project_directory)
 }
 
-if (!requireNamespace("shiny", quietly = TRUE)) {
-  stop("Package 'shiny' is not installed. Run source('install_packages.R') first.", call. = FALSE)
-}
+source(file.path("R", "runtime.R"))
+require_study_runtime()
 
 shiny::runApp(
   appDir = ".",

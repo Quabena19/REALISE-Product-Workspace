@@ -183,17 +183,20 @@ collect_product <- function(input, product_id) {
   product
 }
 
-assemble_session_data <- function(input, n_products, started_at, config = APP_CONFIG) {
+assemble_session_data <- function(input, n_products, started_at, config = APP_CONFIG,
+                                  identity = NULL) {
   n_products <- max(1L, min(as.integer(n_products), config$maximum_product_count))
   products <- lapply(seq_len(n_products), function(product_id) collect_product(input, product_id))
 
-  list(
+  result <- list(
     metadata = list(
       schema_version = config$schema_version,
       app_version = config$app_version,
+      instrument_version = config$instrument_version,
       session_code = clean_text(get_input(input, "session_code", ""))[1],
       interview_date = as.character(get_input(input, "interview_date", Sys.Date()))[1],
       facilitator_initials = clean_text(get_input(input, "facilitator_initials", ""))[1],
+      facilitator_id = clean_text(get_input(input, "facilitator_initials", ""))[1],
       session_started_at_utc = started_at,
       last_updated_at_utc = format_utc(),
       product_count = n_products
@@ -229,6 +232,41 @@ assemble_session_data <- function(input, n_products, started_at, config = APP_CO
       )[1]
     )
   )
+  if (is.null(identity)) {
+    identity <- new_session_identity()
+    identity$session_started_at_utc <- started_at
+  }
+  # Stable identity comes from the server, never regenerated on each keystroke.
+  result$metadata <- utils::modifyList(result$metadata, identity)
+  result$metadata$r_version <- as.character(getRversion())
+  result$metadata$baseline_id <- "R-4.6.1-2026-09-18"
+  result$workspace <- list(n_products = n_products, inputs = capture_inputs(input))
+  # The input snapshot is for exact recovery; canonical data excludes inapplicable fields.
+  for (i in seq_along(result$products)) {
+    product <- result$products[[i]]
+    if (is.null(product$deep_dive)) next
+    definition <- product$deep_dive$outcome_definition
+    if (!product$outcome_code %in% c("R", "B", "U")) {
+      definition$remission_success_type <- ""
+      definition$remission_success_duration_value <- NA_real_
+      definition$remission_success_duration_unit <- ""
+      definition$remission_hiv_rna_threshold_text <- ""
+    }
+    if (!product$outcome_code %in% c("E", "B", "U")) definition$eradication_observable_criterion <- ""
+    if (definition$remission_success_type != "numeric") definition$remission_success_duration_value <- NA_real_
+    product$deep_dive$outcome_definition <- definition
+    if (!product$outcome_code %in% c("R", "B")) {
+      product$deep_dive$remission_duration_estimates <- NULL
+      product$deep_dive$remission_duration_validation <- NULL
+      product$deep_dive$expected_rebound_pattern <- ""
+      product$deep_dive$assumptions_after_monitoring_stops <- ""
+    } else {
+      for (q in PERCENTILES) if (product$deep_dive$remission_duration_estimates[[q]]$type != "numeric")
+        product$deep_dive$remission_duration_estimates[[q]]$value <- NA_real_
+    }
+    result$products[[i]] <- product
+  }
+  result
 }
 
 validate_session_data <- function(data, config = APP_CONFIG) {
@@ -238,6 +276,7 @@ validate_session_data <- function(data, config = APP_CONFIG) {
   if (!nonempty(data$metadata$session_code)) {
     errors <- c(errors, "Enter a coded session identifier before saving or exporting.")
   }
+  if (!nonempty(data$metadata$facilitator_id)) errors <- c(errors, "Enter an assigned facilitator ID.")
 
   applies <- data$expert_profile$expertise_areas
   primary <- data$expert_profile$primary_expertise_areas
@@ -248,7 +287,7 @@ validate_session_data <- function(data, config = APP_CONFIG) {
     errors <- c(errors, "Every primary expertise area must also be selected under areas that apply.")
   }
   experience <- data$expert_profile$years_cure_related_experience
-  if (!is.na(experience) && experience < 0) {
+  if (!is.na(experience) && (!is.finite(experience) || experience < 0)) {
     errors <- c(errors, "Years of experience cannot be negative.")
   }
   if (!data$component_review$missing_components_response %in%
@@ -289,6 +328,10 @@ validate_session_data <- function(data, config = APP_CONFIG) {
     if (length(product$component_codes) == 0L) {
       errors <- c(errors, paste0(prefix, "select at least one component."))
     }
+    known_components <- c(COMPONENT_LIBRARY$code,
+                          vapply(data$component_review$expert_added_components, function(x) x$code, character(1)))
+    if (length(setdiff(product$component_codes, known_components)))
+      errors <- c(errors, paste0(prefix, "selected component has no current definition."))
     if (!product$outcome_code %in% unname(OUTCOME_CHOICES)) {
       warnings <- c(warnings, paste0(prefix, "intended outcome is missing."))
     }
@@ -309,7 +352,7 @@ validate_session_data <- function(data, config = APP_CONFIG) {
           errors,
           paste0(prefix, estimate$outcome, " probability estimates are incoherent or out of range.")
         )
-      } else if (estimate$validation_status == "incomplete") {
+      } else if (estimate$validation_status %in% c("incomplete", "missing")) {
         warnings <- c(
           warnings,
           paste0(prefix, estimate$outcome, " probability estimates are incomplete.")
@@ -321,12 +364,30 @@ validate_session_data <- function(data, config = APP_CONFIG) {
       duration_status <- product$deep_dive$remission_duration_validation$status
       if (duration_status == "invalid") {
         errors <- c(errors, paste0(prefix, "remission duration percentiles are incoherent."))
-      } else if (duration_status == "incomplete") {
+      } else if (duration_status %in% c("incomplete", "missing")) {
         warnings <- c(warnings, paste0(prefix, "remission duration percentiles are incomplete."))
       }
     }
 
+    definition <- product$deep_dive$outcome_definition
+    assessment <- safe_number(definition$assessment_point_value)
+    if (is.na(assessment)) warnings <- c(warnings, paste0(prefix, "assessment point is missing."))
+    if (!is.na(assessment) && (!is.finite(assessment) || assessment < 0))
+      errors <- c(errors, paste0(prefix, "assessment point must be finite and nonnegative."))
+    if (product$outcome_code %in% c("R", "B")) {
+      if (!nonempty(definition$remission_success_type) || !nonempty(definition$remission_hiv_rna_threshold_text))
+        warnings <- c(warnings, paste0(prefix, "remission success definition is incomplete."))
+      if (identical(definition$remission_success_type, "numeric")) {
+        duration <- safe_number(definition$remission_success_duration_value)
+        if (is.na(duration)) warnings <- c(warnings, paste0(prefix, "remission success duration is missing."))
+        else if (!is.finite(duration) || duration < 0) errors <- c(errors, paste0(prefix, "invalid remission success duration."))
+      }
+    }
+    if (product$outcome_code %in% c("E", "B") && !nonempty(definition$eradication_observable_criterion))
+      warnings <- c(warnings, paste0(prefix, "eradication criterion is missing."))
+
     monitoring_domains <- product$deep_dive$monitoring_domains
+    if (length(monitoring_domains) == 0L) warnings <- c(warnings, paste0(prefix, "monitoring domains are missing."))
     if ("unable" %in% monitoring_domains && length(monitoring_domains) > 1L) {
       errors <- c(
         errors,
@@ -518,7 +579,7 @@ session_to_tables <- function(data) {
     stringsAsFactors = FALSE
   )
 
-  list(
+  tables <- list(
     session = session_table,
     component_review = component_review_table,
     products = products_table,
@@ -569,4 +630,12 @@ session_to_tables <- function(data) {
     ),
     closing = closing_table
   )
+  metadata_fields <- c("session_uuid", "session_code", "facilitator_id", "interview_date",
+                       "app_version", "instrument_version", "schema_version", "save_revision",
+                       "save_id", "parent_save_id", "record_status", "saved_at_utc", "revision_reason",
+                       "finalization_note", "baseline_id", "r_version")
+  lapply(tables, function(table) {
+    for (field in metadata_fields) table[[field]] <- rep(data$metadata[[field]] %||% "", nrow(table))
+    table[c(metadata_fields, setdiff(names(table), metadata_fields))]
+  })
 }

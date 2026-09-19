@@ -4,11 +4,7 @@ configured_interview_directory <- function(config = APP_CONFIG) {
   selected <- if (nzchar(clean_text(override)[1])) {
     clean_text(override)[1]
   } else {
-    clean_text(config$interview_directory)[1]
-  }
-
-  if (!nzchar(selected)) {
-    stop("No interview output directory has been configured.", call. = FALSE)
+    clean_text(read_machine_config()$interview_directory %||% config$interview_directory)[1]
   }
 
   gsub("\\\\", "/", path.expand(selected))
@@ -80,15 +76,29 @@ ensure_interview_directory <- function(path) {
 
 write_session_json <- function(data, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  staged <- tempfile(".realise-write-", tmpdir = dirname(path), fileext = ".json")
+  on.exit(if (file.exists(staged)) unlink(staged), add = TRUE)
   jsonlite::write_json(
     data,
-    path = path,
+    path = staged,
     auto_unbox = TRUE,
     pretty = TRUE,
     na = "null",
     null = "null",
     digits = NA
   )
+  jsonlite::read_json(staged, simplifyVector = FALSE)
+  # Fresh autosave/revision names require no overwrite. Settings use a recoverable backup.
+  backup <- NULL
+  if (file.exists(path)) {
+    backup <- tempfile(".previous-", tmpdir = dirname(path))
+    if (!file.rename(path, backup)) stop("Could not preserve the previous file: ", path, call. = FALSE)
+  }
+  if (!file.rename(staged, path)) {
+    if (!is.null(backup)) file.rename(backup, path)
+    stop("Could not commit JSON file: ", path, call. = FALSE)
+  }
+  if (!is.null(backup)) unlink(backup)
   invisible(normalizePath(path, winslash = "/", mustWork = TRUE))
 }
 
@@ -127,32 +137,19 @@ write_validation_report <- function(validation, path) {
 }
 
 save_session_bundle <- function(data, root_directory, config = APP_CONFIG) {
+  if (!valid_uuid(data$metadata$save_id)) data <- prepare_revision(data, "draft")
   session_stem <- safe_file_stem(data$metadata$session_code)
-  time_stem <- format(Sys.time(), "%Y%m%d_%H%M%S", tz = "UTC")
-  directory_stem <- paste0(session_stem, "_", time_stem)
-  session_directory <- file.path(root_directory, directory_stem)
-  suffix <- 1L
-
-  while (dir.exists(session_directory)) {
-    suffix <- suffix + 1L
-    session_directory <- file.path(
-      root_directory,
-      paste0(directory_stem, "_", sprintf("%02d", suffix))
-    )
-  }
-
+  session_root <- file.path(root_directory, paste0(session_stem, "_", data$metadata$session_uuid))
+  if (!dir.exists(session_root)) dir.create(session_root, recursive = FALSE, showWarnings = FALSE)
+  directory_stem <- paste0(sprintf("r%04d", data$metadata$save_revision), "_",
+                           data$metadata$record_status, "_", data$metadata$save_id)
+  session_directory <- file.path(session_root, directory_stem)
   created <- dir.create(session_directory, recursive = FALSE, showWarnings = FALSE)
   if (!isTRUE(created) || !dir.exists(session_directory)) {
     stop("The interview subfolder could not be created: ", session_directory, call. = FALSE)
   }
 
-  completed <- FALSE
-  on.exit({
-    if (!completed && dir.exists(session_directory)) {
-      unlink(session_directory, recursive = TRUE, force = TRUE)
-    }
-  }, add = TRUE)
-
+  # Incomplete bundles remain available for recovery and are rejected by aggregation.
   write_session_json(data, file.path(session_directory, "session.json"))
   write_session_tables(data, session_directory)
   write_validation_report(
@@ -174,7 +171,10 @@ save_session_bundle <- function(data, root_directory, config = APP_CONFIG) {
     )
   }
 
-  completed <- TRUE
+  checksums <- as.list(unname(tools::md5sum(file.path(session_directory, expected_files))))
+  names(checksums) <- expected_files
+  write_session_json(list(save_id = data$metadata$save_id, files = checksums,
+                          completed_at_utc = format_utc()), file.path(session_directory, "COMPLETE.json"))
   normalizePath(session_directory, winslash = "/", mustWork = TRUE)
 }
 
@@ -186,11 +186,17 @@ save_interview_files <- function(data, config = APP_CONFIG, root_directory = NUL
   save_session_bundle(data, root_directory, config)
 }
 
-write_autosave <- function(data, root_directory) {
-  dir.create(root_directory, recursive = TRUE, showWarnings = FALSE)
-  session_stem <- safe_file_stem(data$metadata$session_code)
-  path <- file.path(root_directory, paste0(session_stem, "_autosave.json"))
-  write_session_json(data, path)
+write_autosave <- function(data, root_directory, keep = APP_CONFIG$recovery_generations) {
+  if (!valid_uuid(data$metadata$session_uuid)) stop("Invalid autosave session UUID.", call. = FALSE)
+  directory <- file.path(root_directory, data$metadata$session_uuid)
+  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  path <- file.path(directory, paste0("recovery_", format(Sys.time(), "%Y%m%dT%H%M%OS6", tz = "UTC"),
+                                     "_", uuid::UUIDgenerate(use.time = FALSE), ".json"))
+  written <- write_session_json(data, path)
+  snapshots <- list.files(directory, pattern = "^recovery_.*\\.json$", full.names = TRUE)
+  snapshots <- snapshots[order(file.info(snapshots)$mtime, snapshots, decreasing = TRUE)]
+  if (length(snapshots) > keep) unlink(snapshots[seq.int(keep + 1L, length(snapshots))])
+  written
 }
 
 create_export_zip <- function(data, zipfile, config = APP_CONFIG) {

@@ -1,0 +1,4 @@
+R-Version: 4.6.1
+Baseline-ID: R-4.6.1-2026-09-18
+Captured-From: CRAN release packages; exact dependency closure in renv.lock
+Policy: Restore only; no automatic package updates or lockfile regeneration

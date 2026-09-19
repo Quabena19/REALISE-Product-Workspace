@@ -1,162 +1,83 @@
-# REALISE Product Workspace
+# REALISE Product Workspace — v0.4.0
 
-Version 0.3.0
+Local, facilitator-operated R Shiny workspace for 50–70 expert interviews over 3–6 months. The eight-screen instrument, free-text plasma HIV RNA threshold, and product-specific Section 4 → 5 carry-forward are preserved. This release adds operational safeguards; it does not change the elicitation framework.
 
-This is a facilitator-operated R Shiny application for the REALISE expert elicitation interview. The facilitator runs the application locally, shares the application window, enters the expert's judgments, and asks the expert to verify each visible product and estimate.
+## First-time setup on EACH facilitator's computer
 
-## What the application implements
+1. Install/select **R 4.6.1**. Windows: <https://cran.r-project.org/bin/windows/base/old/4.6.1/>. A separate R installation may coexist with versions used by other projects. If using RStudio, select R 4.6.1 and restart it.
+2. Extract this entire project to a writable **local, non-Box/non-OneDrive folder**, for example `C:/REALISE/REALISE_Product_Workspace`. Distribute the same release ZIP to everyone. Do not run the code/package library from Box.
+3. Double-click `setup_REALISE.bat`. Confirm installation of the exact versions in `renv.lock`; tests then run. Internet is required for setup. The lockfile includes the complete package dependency closure, not just the three top-level app packages. First-time source compilation may require Rtools if a Windows binary for a pinned package is unavailable.
+4. Double-click `run_REALISE.bat`. The app opens locally in the browser; keep its R console open.
+5. On **Start**, enter the locally synced Box `Interview_files` folder and the assigned facilitator ID; choose **Save this computer's settings**. The **Browse folders** button works on local Windows R. Paste the full path on other platforms.
+6. Complete the mock interview and recovery check in `FACILITATOR_SOP.md` before interviewing an expert.
 
-- Expert profile and component-specific expertise
-- Review of candidate HIV cure components A-J
-- Up to three expert-added components and three component-refinement recommendations
-- Construction of one to five candidate cure products
-- Selection of no more than three products for detailed assessment
-- Automatic carry-forward of product identifiers, labels, components, intended outcomes, availability, and setting
-- Product-specific eligibility, delivery, infrastructure, and outcome-definition fields
-- Free-text plasma HIV RNA threshold criteria for remission success
-- Read-only carry-forward of each product's Section 4 outcome definition into Section 5
-- Conditional eradication and ART-free viral remission pathways
-- P5, P50, and P95 probability estimates with range and ordering validation
-- Remission-duration estimates with weeks, months, years, permanent or lifelong, and unable-to-judge options
-- Product-specific rebound, disengagement, and monitoring schedules
-- Closing assessment, product review, validation report, direct WashU Box save, automatic JSON backup, and structured exports
-
-## Requirements
-
-- R 4.2 or later
-- A current web browser
-- Internet access once to install packages; the interview application itself runs locally
-
-Required R packages are `shiny`, `jsonlite`, and `zip`. `testthat` is used for validation.
-
-## Install
-
-Open R or RStudio, set the working directory to this folder, and run:
+RStudio alternative, with this project as the working directory:
 
 ```r
-source("install_packages.R")
-```
-
-## Validate before first use
-
-From a clean R session in the project directory, run:
-
-```r
+source("install_packages.R") # explicit confirmation; exact project-local restore
 source("validate_project.R")
+source("run_app.R")
 ```
 
-This parses every R file, confirms required package functions, executes the unit and export tests, and verifies that `app.R` creates a Shiny application object.
+If R or any pinned package differs, startup stops with the installed/required versions and setup instructions. It never updates software during an interview. `install_packages.R` restores to a project-specific library; it does not replace packages used by other projects. Do not run `renv::snapshot()`, `renv::update()` or `update.packages()` in the study project during data collection.
 
-## Run
+The Windows launchers check standard R installation paths and then PATH. For a nonstandard R installation, use RStudio with R 4.6.1 and the commands above. macOS/Linux users use the same R commands; Windows launchers and the Windows folder dialog are not applicable.
 
-Either run:
+## Interviews and saves
 
-```r
-shiny::runApp(".", launch.browser = TRUE)
-```
-
-or, from a command line opened in this folder:
+- Assign a unique expert/session code centrally (for example `EXP-001`); use codes, not names. One facilitator operates each interview. Parallel interviews are supported; concurrent editing of the **same interview** is not.
+- **Save draft to Box folder** accepts incomplete work. **Finalize interview** blocks validation errors, requires confirmation, and requires a note explaining any remaining warnings/missing answers. Missing responses are never inferred.
+- A final record locks the scientific inputs. To correct it, open its `session.json` on Start, resume as a draft, and record a revision reason. Previous files remain unchanged. Multiple finals are flagged by QC and require an explicit owner selection.
+- A UUID is created once per interview and preserved on resume. Every JSON and every CSV schema contains session UUID, code, facilitator ID, interview date, app/instrument/schema versions, revision, save ID and status. Once saved, the code is bound to the UUID; choose **Start a new interview** for the next expert.
+- Each save creates a new immutable revision directory:
 
 ```text
-Rscript run_app.R
+Interview_files/<code>_<full-session-uuid>/r0001_draft_<save-uuid>/
 ```
 
-The application binds only to `127.0.0.1`, so it is available on the facilitator's computer rather than exposed to the network.
+Each revision contains `session.json` (canonical record), 11 normalized CSV tables, `validation_report.txt`, and `COMPLETE.json` (a completion/checksum manifest). Incomplete writes are retained for diagnosis and excluded from QC pooling. Checksums detect incomplete sync or accidental changes; they are not a security/authentication mechanism.
 
-## Recommended interview workflow
+The app confirms a **local write**, not cloud synchronization. Confirm that the revision is visible in Box online before closing out the interview. All facilitators need authorized access to the same study folder; local folder paths may differ. No central master CSV is edited during interviews.
 
-1. Use a coded session identifier, not the expert's name.
-2. Share only the browser window containing the application.
-3. Turn on **Screen-share mode** to hide facilitator-only prompts.
-4. Ask the question orally and allow the expert to finish before entering or refining the response.
-5. Keep the persistent product ribbon visible and read each completed product back for confirmation.
-6. Select no more than three products for the detailed sections.
-7. Enter P5, P50, and P95 as exact values. If the order is incoherent, ask the expert to review the entries; do not reorder them automatically.
-8. At the end, review all validation messages and select **Save JSON and CSV files to WashU Box**. Confirm that the displayed saved path is inside the intended Box folder.
+## Recovery
 
-## Data outputs
+- Every 30 seconds while a coded session is active, a new JSON snapshot is written and validated before it is committed. The last 10 snapshots per UUID are retained. Manual saves and session replacement also create recovery snapshots.
+- The always-visible status strip shows the last successful local recovery save or its failure. It remains visible in screen-share mode, but does not display folder paths or expert names.
+- Recovery files and computer settings are stored under `tools::R_user_dir("REALISE-Product-Workspace", "data")`, outside Box and the app code. The exact path is shown on Start. `REALISE_LOCAL_DIR` can specify another approved local recovery location.
+- After a crash, relaunch, select a local recovery snapshot, and choose **Resume local snapshot**; alternatively upload `session.json` or a downloaded JSON. Restoration pauses saving until all fields have returned from the browser.
+- Existing v0.3/schema 1.1.0 JSON files can be resumed. They receive a new UUID because none existed; original version metadata is retained as provenance. Import each legacy interview once; do not assign separate UUIDs by independently importing the same legacy file on multiple machines.
+- The raw `workspace.inputs` snapshot retains inactive/hidden entries for recovery. Canonical `products` and CSVs exclude fields that are inapplicable to the current outcome or priority. Changes show a review warning. **Hide last product** retains that slot; **Add / restore next product** restores it. Review reused values before finalization.
+- Local recovery is not an independent disaster backup. Verify Box upload; use institution-managed/encrypted computers and the project's approved access/retention rules. Delete study recovery data through an approved closeout process, not during collection.
 
-The **Save JSON and CSV files to WashU Box** button creates a separate timestamped directory for each save under:
+## Weekly aggregation and QC — study owner
 
-```text
-C:\Users\fasci\Box\HIV Cure Research Preferences Study\REALISE_R01_Funded\Expert_Elicitation\Interview_files
-```
-
-For example, session `EXP-001` saved at 14:35:20 UTC is written to a folder named `EXP-001_20260917_143520`. Each interview folder contains:
-
-- `session.json`: complete nested session record
-- `session.csv`: interview and expert-profile metadata
-- `component_review.csv`
-- `products.csv`
-- `conditions.csv`
-- `outcome_definitions.csv`
-- `probability_estimates.csv`
-- `remission_duration_estimates.csv`
-- `rebound_and_disengagement.csv`
-- `monitoring_domains.csv`
-- `monitoring_schedule.csv`
-- `closing.csv`
-- `validation_report.txt`
-
-While a coded session is active, the application also updates `data/autosave/<session_code>_autosave.json` approximately every 30 seconds. Version 0.3.0 does not yet restore an autosave through the interface; the JSON preserves the record for recovery or programmatic restoration.
-
-If the app is moved to another computer or the Box synchronization location changes, set the output folder before launching the app:
+Run after the first 2–3 interviews, then weekly. Choose a new output folder each run:
 
 ```r
-Sys.setenv(
-  REALISE_INTERVIEW_DIR = "D:/replacement/path/to/Interview_files"
+source("R/runtime.R")
+require_study_runtime()
+for (f in c("config.R", file.path("R", c("constants.R", "helpers.R", "lifecycle.R",
+             "data_model.R", "export_helpers.R", "aggregation.R")))) source(f)
+aggregate_interviews(
+  root = "C:/your-local-Box-path/Interview_files",
+  output = "C:/your-local-Box-path/QC/2026-10-01"
 )
 ```
 
-The environment setting overrides the default path without requiring changes to the application code. The app will not silently fall back to another final-save location if the configured Box parent folder is unavailable. The browser download buttons remain available as a manual fallback.
+Or: `Rscript aggregate_interviews.R "Interview_files path" "new QC folder"`.
 
-The **Download CSV and JSON bundle** button produces the same files in a ZIP archive.
+Outputs: `inventory.csv`, `qc_issues.csv`, `included_records.csv`, `QC_SUMMARY.txt`, and `master_*.csv` when eligible finals exist. QC checks completeness/checksums, versions, validation, draft-only sessions, identity conflicts, duplicate revisions, multiple finals and newer drafts. It never changes source interviews and never silently chooses between final records. A finalized interview with documented unanswered questions can be pooled, but its warnings remain visible in the QC report; final status is not a claim of scientific completeness.
 
-## Data protection
+For a reviewed correction with multiple finals, supply an owner-maintained CSV with columns `session_uuid,save_id` selecting the authoritative final; pass its filename as `selections_file`. Resolve code/UUID identity conflicts separately before pooling. Keep the selection register and QC reports with the study documentation. Load CSVs in R/Python or import text columns explicitly into Excel; do not execute formulas embedded in free-text responses.
 
-- Store the project on an institution-approved, encrypted computer or drive.
-- Use coded expert identifiers and keep any re-identification key outside this application.
-- Do not enter proprietary, confidential, trade-secret, or unauthorized information.
-- The application does not record audio. Manage consent and audio recording through the approved interview platform and study procedures.
-- If deployed to a server later, complete institutional security, access-control, retention, and backup review before collecting data.
+## Ownership and release control
 
-## Instrument decisions represented in Version 0.3.0
+Isaac/study owner and one designated backup maintain the approved release ZIP, code register, QC reports and canonical-final selections. Changes during collection require a versioned release, regression tests and a brief change record. Keep the last approved release. No hosting, login system, database, REDCap integration or automatic cloud API access is introduced.
 
-- The first three products are selected for detailed assessment by default, but the facilitator may change the selection. The application enforces a maximum of three.
-- Condition judgments use an open response first and structured prompts second.
-- The operational outcome section includes an explicit assessment point because the probability question refers to an assessment point; investigators should confirm the common or product-specific time-point rule during the pilot.
-- Section 5 displays the applicable assessment point and operational outcome definition entered in Section 4 as a read-only product-specific summary; revisions remain centralized in Section 4.
-- Probability judgments use numeric entry rather than sliders to preserve exact values and reduce visual anchoring.
-- Monitoring is split into tests, frequency, care setting, and escalation or stopping rules to preserve the information requested in the facilitator instruction.
-- Missing scientific judgments remain blank or are marked unable to judge. The application never imputes, estimates, or silently corrects them.
+`instrument_version` identifies the instrument wording carried by this workspace; it is not a claim of IRB approval. Confirm that this version matches the study's approved instrument before deployment. Schema is 1.2.0; app is 0.4.0. `INSTRUMENT_MAPPING.md` describes the scientific fields; `CHANGELOG.md` describes this release.
 
-## Items that can be configured later without redesigning the app
+## Verification
 
-- REALISE or Washington University branding
-- Direct write-back to REDCap or another approved database
-- Hosted multi-user deployment
-- A facilitator console on a second screen
-- Recovery of a saved JSON session through the interface
-- A generated respondent-confirmation report
+`validate_project.R` checks R syntax, the exact environment, data-model/export/recovery/QC tests, and creation of the Shiny app object. `tests/browser-smoke.cjs` is a developer-only browser workflow test (requires Node + Playwright; facilitators do not need them). See `VALIDATION.md` for executed checks and the remaining Windows/Box acceptance checklist.
 
-## Project structure
-
-```text
-REALISE_Product_Workspace/
-  app.R
-  config.R
-  INSTRUMENT_MAPPING.md
-  install_packages.R
-  run_app.R
-  validate_project.R
-  R/
-    constants.R
-    data_model.R
-    export_helpers.R
-    helpers.R
-    ui_helpers.R
-  www/
-    app.js
-    styles.css
-  tests/testthat/
-```
+Official environment references: [R Windows release](https://cran.r-project.org/bin/windows/base/), [renv restore](https://rstudio.github.io/renv/reference/restore.html). Exact versions are listed in `package-versions.csv` and `renv.lock`; R itself is installed separately.

@@ -1,4 +1,6 @@
-required_packages <- c("shiny", "jsonlite", "zip")
+source(file.path("R", "runtime.R"), local = TRUE)
+require_study_runtime()
+required_packages <- c("shiny", "jsonlite", "zip", "uuid")
 missing_packages <- setdiff(required_packages, rownames(installed.packages()))
 if (length(missing_packages) > 0L) {
   stop(
@@ -15,6 +17,7 @@ library(shiny)
 source("config.R", local = TRUE)
 source(file.path("R", "constants.R"), local = TRUE)
 source(file.path("R", "helpers.R"), local = TRUE)
+source(file.path("R", "lifecycle.R"), local = TRUE)
 source(file.path("R", "data_model.R"), local = TRUE)
 source(file.path("R", "export_helpers.R"), local = TRUE)
 source(file.path("R", "ui_helpers.R"), local = TRUE)
@@ -36,7 +39,8 @@ app_header <- tagList(
         class = "mode-control",
         checkboxInput("screen_share_mode", "Screen-share mode", value = FALSE)
       )
-    )
+    ),
+    uiOutput("recovery_status", container = div, class = "recovery-status")
   )
 )
 
@@ -57,6 +61,23 @@ ui <- navbarPage(
         "Interview setup",
         "Create a coded session and orient the expert to the purpose, working terms, and screen-sharing process."
       ),
+      div(class = "panel-card admin-controls facilitator-only",
+          h3("This computer"),
+          textInput("box_directory", "Local path to the shared Box Interview_files folder", width = "100%"),
+          actionButton("choose_box", "Browse folders (Windows)"),
+          actionButton("save_settings", "Save this computer's settings"),
+          p("The Box path is specific to this computer. Settings and recovery files stay outside the shared project code."),
+          uiOutput("setup_status")),
+      div(class = "panel-card admin-controls facilitator-only",
+          h3("Resume or start a new interview"),
+          fileInput("resume_json", "Open an existing interview or recovery JSON", accept = ".json"),
+          actionButton("resume_uploaded", "Resume selected JSON"),
+          selectInput("recovery_file", "Local recovery snapshots", choices = c("Select a snapshot" = "")),
+          actionButton("refresh_recovery", "Refresh recovery list"),
+          actionButton("resume_local", "Resume local snapshot"),
+          actionButton("new_interview", "Start a new interview"),
+          uiOutput("identity_summary"),
+          textInput("revision_reason", "Reason for revising a previously finalized interview", width = "100%")),
       div(
         class = "panel-card",
         h3("Session details"),
@@ -87,8 +108,8 @@ ui <- navbarPage(
             4,
             textInput(
               "facilitator_initials",
-              "Facilitator initials",
-              placeholder = "Optional"
+              "Assigned facilitator ID",
+              placeholder = "For example, FAC-01"
             )
           )
         )
@@ -293,8 +314,8 @@ ui <- navbarPage(
       ),
       div(
         class = "product-controls",
-        actionButton("add_product", "Add product", class = "btn btn-primary"),
-        actionButton("remove_product", "Remove last product", class = "btn btn-default"),
+        actionButton("add_product", "Add / restore next product", class = "btn btn-primary"),
+        actionButton("remove_product", "Hide last product", class = "btn btn-default"),
         uiOutput("priority_status")
       ),
       lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
@@ -456,22 +477,26 @@ ui <- navbarPage(
         h3("Save interview files"),
         p(
           paste(
-            "The primary save creates one timestamped interview folder in WashU Box containing",
+            "Each save creates a separate, non-overwriting revision in the local Box folder containing",
             "the complete JSON record, normalized CSV files, and a validation report."
           )
         ),
         p(
-          "An incomplete interview may still be saved; any detected issues are recorded in the validation report.",
+          "Save incomplete work as a draft. Finalize only after expert confirmation and review; validation errors block finalization.",
           class = "help-block"
         ),
         uiOutput("save_destination"),
+        div(class = "admin-controls",
+            checkboxInput("final_acknowledged", "I have confirmed the responses and reviewed all validation messages.", FALSE),
+            textAreaInput("finalization_note", "Explain remaining warnings or missing answers (if any)", rows = 2, width = "100%")),
         div(
-          class = "export-controls",
+          class = "export-controls admin-controls",
           actionButton(
             "save_checkpoint",
-            "Save JSON and CSV files to WashU Box",
+            "Save draft to Box folder",
             class = "btn btn-primary"
           ),
+          actionButton("finalize_interview", "Finalize interview", class = "btn btn-primary"),
           downloadButton("download_json", "Download complete JSON", class = "btn btn-default"),
           downloadButton("download_bundle", "Download CSV and JSON bundle", class = "btn btn-default")
         ),
@@ -486,9 +511,20 @@ ui <- navbarPage(
 )
 
 server <- function(input, output, session) {
-  session_started_at <- format_utc()
+  identity <- reactiveVal(new_session_identity())
   n_products <- reactiveVal(APP_CONFIG$default_product_count)
   last_saved <- reactiveVal("")
+  settings <- reactiveVal(read_machine_config())
+  recovery <- reactiveVal(list(time = "", error = "", path = ""))
+  final_record <- reactiveVal(NULL)
+  restoring <- reactiveVal(NULL)
+  pending_resume <- reactiveVal(NULL)
+  resumed_final <- reactiveVal(FALSE)
+  recovery_paths <- reactiveVal(character())
+  session$onFlushed(function() {
+    updateTextInput(session, "box_directory", value = configured_interview_directory())
+    updateTextInput(session, "facilitator_initials", value = settings()$facilitator_id %||% "")
+  }, once = TRUE)
 
   output$n_products <- reactive(n_products())
   outputOptions(output, "n_products", suspendWhenHidden = FALSE)
@@ -525,6 +561,13 @@ server <- function(input, output, session) {
         choices[[label]] <- item$code
       }
     }
+    target <- restoring()
+    selected_codes <- unique(unlist(lapply(seq_len(APP_CONFIG$maximum_product_count), function(i) {
+      id <- paste0("product_components_", i)
+      if (!is.null(target)) target[[id]] else input[[id]]
+    }), use.names = FALSE))
+    for (code in setdiff(selected_codes, unname(choices)))
+      choices[[paste0(code, " - Previously selected; review component definition")]] <- code
     choices
   })
 
@@ -532,16 +575,16 @@ server <- function(input, output, session) {
     local({
       id <- product_id
 
-      output[[paste0("product_components_ui_", id)]] <- renderUI({
+      observe({
         choices <- component_choices()
-        selected <- isolate(input[[paste0("product_components_", id)]]) %||% character(0)
+        target <- restoring()
+        selected <- if (!is.null(target)) target[[paste0("product_components_", id)]] else
+          isolate(input[[paste0("product_components_", id)]]) %||% character(0)
         selected <- intersect(as.character(selected), unname(choices))
-        checkboxGroupInput(
+        updateCheckboxGroupInput(session,
           paste0("product_components_", id),
-          "Component or components",
           choices = choices,
-          selected = selected,
-          inline = TRUE
+          selected = selected
         )
       })
 
@@ -649,11 +692,15 @@ server <- function(input, output, session) {
   output$deep_dive_empty_monitoring <- renderUI(no_priority_message())
 
   current_session <- reactive({
+    if (!is.null(final_record())) return(final_record())
+    id <- identity()
+    id$revision_reason <- clean_text(input$revision_reason)[1]
     assemble_session_data(
       input = input,
       n_products = n_products(),
-      started_at = session_started_at,
-      config = APP_CONFIG
+      started_at = id$session_started_at_utc,
+      config = APP_CONFIG,
+      identity = id
     )
   })
 
@@ -731,6 +778,7 @@ server <- function(input, output, session) {
 
   output$save_destination <- renderUI({
     last_saved()
+    settings()
     path <- configured_interview_directory(APP_CONFIG)
     status <- interview_directory_status(path)
     status_label <- switch(
@@ -772,43 +820,8 @@ server <- function(input, output, session) {
     session$sendCustomMessage("screenShareMode", isTRUE(input$screen_share_mode))
   }, ignoreInit = FALSE)
 
-  observeEvent(input$save_checkpoint, {
-    data <- isolate(current_session())
-    if (!nonempty(data$metadata$session_code)) {
-      showNotification("Enter a coded session identifier before saving.", type = "error")
-      return()
-    }
-
-    path <- tryCatch(
-      save_interview_files(
-        data,
-        config = APP_CONFIG
-      ),
-      error = function(error) error
-    )
-
-    if (inherits(path, "error")) {
-      showNotification(paste("Interview files could not be saved:", path$message), type = "error")
-    } else {
-      last_saved(path)
-      showNotification(
-        "Interview files saved to WashU Box as JSON and CSV, with a validation report.",
-        type = "message"
-      )
-    }
-  })
-
-  observe({
-    invalidateLater(APP_CONFIG$autosave_seconds * 1000, session)
-    data <- isolate(current_session())
-    if (!nonempty(data$metadata$session_code)) {
-      return()
-    }
-    try(
-      write_autosave(data, file.path(APP_CONFIG$local_data_directory, "autosave")),
-      silent = TRUE
-    )
-  })
+  # Recovery, finalization and computer settings are separate from scientific fields.
+  source(file.path("R", "server_lifecycle.R"), local = TRUE)
 
   output$download_json <- downloadHandler(
     filename = function() {

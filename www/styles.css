@@ -786,3 +786,8 @@ details.component-details summary {
     grid-template-columns: 1fr;
   }
 }
+.recovery-status { padding: 6px 20px; font-size: 13px; background: #edf4f8; }
+.recovery-error { color: #9b1c1c; font-weight: 700; }
+.recovery-warning { color: #7b4a00; font-weight: 600; }
+.recovery-ok { color: #164d42; }
+.interview-final .content-shell { border-top: 4px solid #187864; }
