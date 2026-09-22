@@ -1,5 +1,11 @@
 # Uses only base/recommended R: startup can explain a missing package before loading it.
 realise_library <- function(project = getwd()) {
+  # Match the restored Windows renv layout without loading any packages.
+  if (.Platform$OS.type == "windows") {
+    r_version <- strsplit(as.character(getRversion()), ".", fixed = TRUE)[[1L]]
+    return(file.path(project, "renv", "library", "windows",
+                     paste0("R-", paste(r_version[1:2], collapse = ".")), R.version$platform))
+  }
   file.path(project, "renv", "library", paste0("R-", getRversion()), R.version$platform)
 }
 
@@ -11,7 +17,7 @@ use_realise_library <- function(project = getwd()) {
 
 runtime_report <- function(project = getwd()) {
   baseline <- read.dcf(file.path(project, "BASELINE.dcf"))
-  target <- baseline[1L, "R-Version"]
+  target <- unname(baseline[1L, "R-Version"])
   problems <- character()
   if (!identical(as.character(getRversion()), target)) {
     problems <- c(problems, paste0(
