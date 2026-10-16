@@ -3,66 +3,154 @@ if (!nzchar(project_root)) {
   stop("REALISE_PROJECT_ROOT is not set. Run tests through tests/testthat.R.", call. = FALSE)
 }
 
-source(file.path(project_root, "config.R"), local = FALSE)
-source(file.path(project_root, "R", "constants.R"), local = FALSE)
-source(file.path(project_root, "R", "helpers.R"), local = FALSE)
-source(file.path(project_root, "R", "data_model.R"), local = FALSE)
-source(file.path(project_root, "R", "export_helpers.R"), local = FALSE)
+# Windows does not recognize the Unix C.UTF-8 locale inherited by some shells.
+# Keep Unicode questionnaire wording intact during application/render assertions.
+if (.Platform$OS.type == "windows") {
+  Sys.setlocale("LC_CTYPE", "English_United States.utf8")
+}
 
-make_mock_input <- function() {
-  list(
+for (source_file in c("config.R", "R/constants.R", "R/helpers.R", "R/data_model.R",
+                      "R/export_helpers.R", "R/excel_export_helpers.R", "R/consolidated_export_helpers.R", "R/recovery_helpers.R")) {
+  source(file.path(project_root, source_file), local = FALSE)
+}
+
+make_legacy_mock_input <- function() {
+  dget(file.path(project_root, "tests", "fixtures", "legacy-session.R"))$input_values
+}
+
+legacy_session_fixture <- function() {
+  dget(file.path(project_root, "tests", "fixtures", "legacy-session.R"))$session
+}
+
+previous_revised_session_fixture <- function() {
+  dget(file.path(project_root, "tests", "fixtures", "schema-1.4-session.R"))$session
+}
+
+previous_scenario_session_fixture <- function() {
+  dget(file.path(project_root, "tests", "fixtures", "schema-2.0-session.R"))$session
+}
+
+previous_sustained_count_session_fixture <- function() {
+  # Reconstruct the historical 2.2 count contract from the immutable 2.0 source.
+  # This fixture represents past stored counts; current recovery never inverts them.
+  data <- previous_scenario_session_fixture()
+  data$metadata$schema_version <- "2.2.0"
+  for (id in seq_along(data$products)) {
+    product <- data$products[[id]]
+    product$estimate_both <- NULL
+    product$remission_duration_category <- NULL
+    product$regimen$duration_value <- NULL
+    product$regimen$duration_unit <- NULL
+    product$regimen$inpatient_days <- NULL
+    product$input_state[[paste0("p", id, "_remission_duration_category")]] <- NULL
+    assessments <- product$outcome_assessments
+    product$outcome_assessments <- assessments[vapply(assessments, function(item) item$outcome %in%
+      assessed_outcomes_for_code(product$outcome_code), logical(1))]
+    for (index in seq_along(product$outcome_assessments)) {
+      assessment <- product$outcome_assessments[[index]]
+      if (identical(assessment$outcome, "remission")) {
+        assessment$conditional_sustained_control <- lapply(assessment$conditional_failure, function(row) {
+          row$aspirational <- 100 - safe_number(row$aspirational)
+          row$realistic <- 100 - safe_number(row$realistic)
+          row
+        })
+        assessment$conditional_failure <- NULL
+        assessment$validation <- list(status = "valid", message = "Historical sustained-control count assessment.")
+      }
+      product$outcome_assessments[[index]] <- assessment
+    }
+    for (name in grep("_failure_remission_", names(product$input_state), value = TRUE)) {
+      product$input_state[[sub("_failure_remission_", "_sustained_remission_", name, fixed = TRUE)]] <- 100 - safe_number(product$input_state[[name]])
+      product$input_state[[name]] <- NULL
+    }
+    data$products[[id]] <- product
+  }
+  data
+}
+
+make_mock_input <- function(n_products = 3L) {
+  input <- list(
     session_code = "EXP-TEST-001",
-    interview_date = as.Date("2026-09-16"),
+    interview_date = as.Date("2026-10-04"),
     facilitator_initials = "IK",
-    expertise_applies = c("hiv_cure_basic_science", "clinical_translational"),
-    expertise_primary = "hiv_cure_basic_science",
+    financial_interests = "has",
+    financial_interests_details = "Declared consultancy relevant to a candidate component",
+    expertise_applies = c(unname(EXPERTISE_AREAS[1:2]), "other"),
+    expertise_primary = unname(EXPERTISE_AREAS[1:2]),
+    expertise_other = "Other relevant expertise specification",
     years_experience = 12,
     regions_worked = "Sub-Saharan Africa; North America",
-    component_expertise = c("bnab", "therapeutic_vaccines"),
-    missing_components = "no",
-    product_label_1 = "Combination A",
-    product_components_1 = c("A", "F"),
-    product_outcome_1 = "R",
-    product_availability_1 = "11-20",
-    product_setting_1 = "B",
-    product_priority_1 = TRUE,
-    p1_assessment_point_value = 24,
-    p1_assessment_point_unit = "months",
-    p1_remission_success_type = "numeric",
-    p1_remission_success_duration_value = 24,
-    p1_remission_success_duration_unit = "months",
-    p1_remission_threshold = "<50 copies/mL or below the assay limit of detection",
-    product_label_2 = "Gene strategy",
-    product_components_2 = "G",
-    product_outcome_2 = "E",
-    product_availability_2 = ">20",
-    product_setting_2 = "H",
-    product_priority_2 = TRUE,
-    product_label_3 = "Immune combination",
-    product_components_3 = c("F", "J"),
-    product_outcome_3 = "B",
-    product_availability_3 = "11-20",
-    product_setting_3 = "B",
-    product_priority_3 = TRUE,
-    p1_prob_remission_p5 = 20,
-    p1_prob_remission_p50 = 50,
-    p1_prob_remission_p95 = 80,
-    p1_duration_p5_type = "numeric",
-    p1_duration_p5_value = 12,
-    p1_duration_p5_unit = "months",
-    p1_duration_p50_type = "numeric",
-    p1_duration_p50_value = 3,
-    p1_duration_p50_unit = "years",
-    p1_duration_p95_type = "permanent",
-    p1_duration_p95_unit = "years",
-    p2_prob_eradication_p5 = 5,
-    p2_prob_eradication_p50 = 20,
-    p2_prob_eradication_p95 = 45,
-    p3_prob_eradication_p5 = 2,
-    p3_prob_eradication_p50 = 10,
-    p3_prob_eradication_p95 = 30,
-    p3_prob_remission_p5 = 15,
-    p3_prob_remission_p50 = 45,
-    p3_prob_remission_p95 = 75
+    missing_components = "yes",
+    custom_component_name_1 = "Expert-added component",
+    custom_component_description_1 = "Brief scientific description supplied by the expert",
+    refinement_component_1 = "A",
+    refinement_description_1 = "Expert-proposed refinement preserved separately",
+    closing_uncertain = "The delivery judgment may change with new evidence.\nThe efficacy judgment is uncertain.",
+    closing_missing = "An important assumption supplied by the expert.",
+    closing_other = "Independent product assessments were verified before closing."
   )
+
+  for (product_id in seq_len(n_products)) {
+    prefix <- paste0("p", product_id, "_")
+    components <- switch(as.character(product_id),
+      `1` = c("A", "F"), `2` = c("G", "L"), `3` = c("F", "J"),
+      `4` = c("B", "C"), `5` = c("D", "E", "H", "I"), "A"
+    )
+    input[[paste0("product_components_", product_id)]] <- components
+    input[[paste0("product_outcome_", product_id)]] <- if (product_id == 2L) "E" else "R"
+    input[[paste0("product_availability_", product_id)]] <- "11-20"
+    input[[paste0(prefix, "viral_load_threshold")]] <- paste("Below", product_id * 50, "copies/mL; product", product_id)
+    input[[paste0(prefix, "minimum_setting")]] <- unname(MINIMUM_SETTING_CHOICES[
+      if (product_id == 1L) c(1L, 2L) else 2L
+    ])
+    input[[paste0(prefix, "immediate_monitoring")]] <- if (product_id == 1L) c("overnight", "other") else "other"
+    input[[paste0(prefix, "immediate_monitoring_other")]] <- paste("Immediate observation for product", product_id)
+    input[[paste0(prefix, "long_term_monitoring")]] <- if (product_id == 1L) c("enhanced", "other") else "other"
+    input[[paste0(prefix, "long_term_monitoring_other")]] <- paste("Long-term follow-up for product", product_id)
+    for (domain in c("age", "viral_suppression", "cd4", "early_treatment", "pregnancy")) {
+      input[[paste0(prefix, "eligibility_", domain)]] <- paste("Qualified", domain, "judgment for product", product_id)
+    }
+    input[[paste0(prefix, "inpatient_admissions")]] <- paste(product_id, "planned; another if clinically required")
+    input[[paste0(prefix, "outpatient_visits")]] <- paste(product_id * 4, "plus visits as needed")
+    for (component_code in components) {
+      input[[paste0(prefix, "administrations_", component_code)]] <- paste(product_id * 10 + match(component_code, components), "cycles")
+      input[[paste0(prefix, "administration_timing_", component_code)]] <- paste("Every", product_id + match(component_code, components), "weeks for 6 weeks")
+    }
+    for (outcome in c("eradication", "remission")) {
+      input[[paste0(prefix, "initial_", outcome, "_aspirational")]] <- 75 + product_id * 5
+      input[[paste0(prefix, "initial_", outcome, "_realistic")]] <- 35 + product_id * 5
+      for (year in c(1L, 2L, 5L, 10L)) {
+        failure <- product_id * 5 + (match(year, c(1L, 2L, 5L, 10L)) - 1L) * 5
+        measure <- if (outcome == "remission") "sustained_" else "failure_"
+        input[[paste0(prefix, measure, outcome, "_", year, "_aspirational")]] <- if (outcome == "remission") 100 - failure else failure
+        input[[paste0(prefix, measure, outcome, "_", year, "_realistic")]] <- if (outcome == "remission") 90 - failure else failure + 10L
+      }
+    }
+  }
+  input
+}
+
+make_session <- function(n_products = 3L, input = make_mock_input(n_products)) {
+  assemble_session_data(input, n_products, "2026-10-04T12:00:00Z", APP_CONFIG)
+}
+
+load_test_app <- function() {
+  previous_directory <- getwd()
+  setwd(project_root)
+  on.exit(setwd(previous_directory), add = TRUE)
+  environment <- new.env(parent = globalenv())
+  result <- source(file.path(project_root, "app.R"), local = environment)
+  list(environment = environment, app = result$value)
+}
+
+excel_test_json_source <- function(data) {
+  jsonlite::fromJSON(jsonlite::toJSON(data, auto_unbox = TRUE, pretty = FALSE,
+    na = "null", null = "null", digits = NA), simplifyVector = FALSE)
+}
+
+with_temporary_directory <- function(code) {
+  directory <- tempfile(pattern = "realise_validation_")
+  dir.create(directory)
+  on.exit(unlink(directory, recursive = TRUE, force = TRUE), add = TRUE)
+  code(directory)
 }

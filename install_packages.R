@@ -2,15 +2,16 @@ minimum_versions <- c(
   shiny = "1.8.0",
   jsonlite = "1.8.8",
   zip = "2.3.1",
+  openxlsx = "4.2.5",
+  readxl = "1.4.3",
   testthat = "3.2.1"
 )
 
-installed <- installed.packages()
 needs_install <- vapply(names(minimum_versions), function(package) {
-  if (!package %in% rownames(installed)) {
+  if (!requireNamespace(package, quietly = TRUE)) {
     return(TRUE)
   }
-  utils::compareVersion(installed[package, "Version"], minimum_versions[[package]]) < 0L
+  utils::compareVersion(as.character(utils::packageVersion(package)), minimum_versions[[package]]) < 0L
 }, logical(1))
 
 packages_to_install <- names(minimum_versions)[needs_install]

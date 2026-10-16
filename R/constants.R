@@ -1,10 +1,26 @@
+OPENING_SCRIPT <- c(
+  "Thank you for taking part in our study.",
+  "We seek to examine how the characteristics and implementation of plausible future HIV cure products could influence clinical outcomes and population-level HIV dynamics, alongside current and emerging antiretroviral therapy.",
+  "We are asking experts, like yourself, to define plausible future HIV cure products and characterize key areas of uncertainty, including product attributes, intended cure outcomes and probability of success.",
+  "Your best estimates will help project the long-term impacts of future HIV cure products. We do not expect certainty or consensus.",
+  "You may revise an answer, skip any question, or stop at any time. Please do not share proprietary, confidential, trade-secret, or other information that you are not authorized to disclose."
+)
+
+WORKING_TERMS <- list(
+  Component = "An individual therapeutic mechanism, intervention, procedure, or other building block.",
+  Product = "A complete candidate cure regimen. A product may contain one component or a defined combination of components, including any essential delivery or conditioning procedures.",
+  Eradication = "Absence of replication-competent HIV such that viral rebound is not expected without antiretroviral therapy.",
+  `ART-free viral control` = "Sustained control of plasma HIV RNA without antiretroviral therapy.",
+  `Routine clinical availability` = "Availability outside an early-phase research trial for routine clinical use in the setting assumed by the expert."
+)
+
 COMPONENT_LIBRARY <- data.frame(
   code = LETTERS[1:10],
   component = c(
-    "Broadly neutralizing antibodies",
-    "Broadly neutralizing antibodies",
-    "Chimeric antigen receptor T-cell therapy",
-    "Latency-reversing agents",
+    "Broadly neutralizing antibodies (bNAbs)",
+    "Vectored Immunotherapy",
+    "Chimeric antigen receptor (CAR) T-cell therapy",
+    "Latency-reversing agents (LRA)",
     "Reservoir-silencing approaches",
     "Therapeutic vaccines",
     "CRISPR-associated gene therapy",
@@ -14,7 +30,7 @@ COMPONENT_LIBRARY <- data.frame(
   ),
   scope = c(
     "Direct exogenous administration, such as infusion or injection",
-    "Gene-based or vector-based delivery",
+    "Gene or vector-based delivery of broadly neutralizing antibodies (bNAbs).",
     "Engineered autologous or allogeneic immune-cell approach",
     "Approaches intended to induce expression from latent HIV reservoirs",
     "Block-and-lock or related durable silencing approaches",
@@ -28,14 +44,17 @@ COMPONENT_LIBRARY <- data.frame(
 )
 
 EXPERTISE_AREAS <- c(
-  "HIV cure or basic science" = "hiv_cure_basic_science",
-  "Clinical or translational research" = "clinical_translational",
-  "HIV clinical care" = "hiv_clinical_care",
-  "Industry or product development" = "industry_product_development",
-  "Implementation or health-systems research" = "implementation_health_systems",
-  "Mathematical modeling, HIV epidemiology, or health economics" = "modeling_epidemiology_economics",
-  "Regulatory, policy, or product access" = "regulatory_policy_access",
-  "Other relevant expertise" = "other"
+  "HIV cure basic science researcher" = "hiv_cure_basic_science",
+  "HIV cure clinical trialist" = "hiv_cure_clinical_trialist",
+  "Cell and gene therapy expert" = "cell_gene_therapy",
+  "HIV immunology expert" = "hiv_immunology",
+  "Therapeutic vaccine expert" = "therapeutic_vaccine",
+  "Broadly neutralizing antibody expert" = "bnab_expert",
+  "Latency-targeting / reservoir intervention expert" = "latency_reservoir_expert",
+  "Clinical pharmacologist / drug-development scientist" = "clinical_pharmacology",
+  "Biotechnology/pharmaceutical HIV cure product-development expert" = "industry_product_development",
+  "Regulatory scientists with HIV/gene-cell therapy expertise" = "regulatory_gene_cell",
+  "Other relevant expertise; please specify" = "other"
 )
 
 COMPONENT_EXPERTISE_AREAS <- c(
@@ -52,83 +71,60 @@ COMPONENT_EXPERTISE_AREAS <- c(
 )
 
 OUTCOME_CHOICES <- c(
-  "Eradication" = "E",
-  "ART-free viral remission" = "R",
-  "Either outcome, depending on the recipient" = "B",
-  "Unable to judge" = "U"
+  "Eradication of HIV" = "E",
+  "ART-free viral control" = "R",
+  "Unable to judge / uncertain" = "U"
 )
-
+DURABILITY_YEARS <- c(1L, 2L, 5L, 10L)
+SCENARIO_CHOICES <- c("Aspirational" = "aspirational", "Realistic" = "realistic")
+ELIGIBILITY_DOMAIN_LABELS <- c(
+  age = "Age considerations",
+  viral_suppression = "Need for viral suppression",
+  cd4 = "CD4 count",
+  early_treatment = "Early treatment / acute HIV infection",
+  pregnancy = "Pregnancy-related restrictions / desire for childbearing"
+)
 AVAILABILITY_CHOICES <- c(
   "Within 10 years" = "0-10",
-  "11 to 20 years" = "11-20",
+  "11\u201320 years" = "11-20",
   "More than 20 years" = ">20",
   "Not foreseeable" = "N",
   "Unable to judge" = "U"
 )
-
-SETTING_CHOICES <- c(
-  "Low- or middle-income setting" = "LM",
-  "High-income setting" = "H",
-  "Both setting groups" = "B"
+MINIMUM_SETTING_CHOICES <- c(
+  "Highly specialized referral center" = "referral",
+  "Hospital-based specialty center" = "hospital",
+  "Advanced ambulatory/day-treatment clinic" = "ambulatory",
+  "Routine outpatient clinic" = "outpatient"
 )
-
-CONDITION_FIELDS <- c(
-  "Most important conditions identified spontaneously" = "open",
-  "Target population and biological or clinical eligibility" = "target_population",
-  "Viral suppression requirements" = "viral_suppression",
-  "Preconditioning and co-interventions" = "preconditioning",
-  "Comorbidities" = "comorbidities",
-  "Required procedures and infrastructure" = "infrastructure"
+MINIMUM_SETTING_DESCRIPTIONS <- c(
+  referral = "Requires capabilities such as apheresis and/or cell processing, specialized infusion services, advanced laboratory support, cold-chain or specialized product handling, specialist workforce, and ICU backup.",
+  hospital = "Requires specialty infusion capability, trained clinical staff, laboratory monitoring, management of acute adverse events, and access to inpatient escalation, but does not require highly specialized facilities such as on-site cell processing or apheresis.",
+  ambulatory = "Can be delivered without hospital admission but requires trained staff, appropriate product handling or storage, laboratory access, same-day observation, and emergency transfer capability.",
+  outpatient = "Can be delivered in a standard HIV or ambulatory-care setting with minimal specialized infrastructure and no requirement for hospital-based monitoring."
 )
-
-MONITORING_DOMAINS <- c(
-  "Plasma HIV RNA and virologic rebound" = "viral_load_rebound",
-  "ART restart assessment" = "art_restart",
-  "Product-related toxicity and safety" = "toxicity_safety",
-  "CD4 count or other immune markers" = "cd4_immune_markers",
-  "HIV resistance or reinfection" = "resistance_reinfection",
-  "Specialist or procedure-specific follow-up" = "specialist_followup",
-  "HIV prevention counseling or PrEP assessment after cure or remission" = "prevention_prep",
+IMMEDIATE_MONITORING_CHOICES <- c(
+  "Same-day observation and discharge" = "same_day",
+  "Overnight inpatient monitoring" = "overnight",
+  "ICU-capable or ICU-level monitoring" = "icu",
+  "Other" = "other", "Unable to judge" = "unable"
+)
+LONG_TERM_MONITORING_CHOICES <- c(
+  "Routine HIV follow-up" = "routine",
+  "Enhanced short-term follow-up for weeks to months" = "enhanced",
+  "Structured specialized follow-up for 6\u201312 months" = "6_12_months",
+  "Long-term specialized surveillance for multiple years" = "multiple_years",
+  "Indefinite or lifelong surveillance" = "lifelong",
+  "Other" = "other", "Unable to judge" = "unable"
+)
+BIOLOGICAL_ELIGIBILITY_CHOICES <- c(
+  "Age" = "age",
+  "Virally suppressed on ART" = "suppressed",
+  "Virally unsuppressed" = "unsuppressed",
+  "Acute HIV infection" = "acute",
   "Other" = "other",
+  "No important biological eligibility restriction anticipated" = "none",
   "Unable to judge" = "unable"
 )
-
-MONITORING_PERIODS <- data.frame(
-  key = c("month_1", "months_2_3", "months_4_6", "months_7_12", "years_2_5", "after_year_5"),
-  label = c(
-    "First month",
-    "Months 2 to 3",
-    "Months 4 to 6",
-    "Months 7 to 12",
-    "Years 2 to 5",
-    "After year 5 or lifelong"
-  ),
-  stringsAsFactors = FALSE
-)
-
-DURATION_UNITS <- c(
-  "Weeks" = "weeks",
-  "Months" = "months",
-  "Years" = "years"
-)
-
+DURATION_UNITS <- c("Weeks" = "weeks", "Months" = "months", "Years" = "years")
 PERCENTILES <- c("p5", "p50", "p95")
-
-WORKING_TERMS <- list(
-  Component = "An individual therapeutic mechanism, intervention, procedure, or other building block.",
-  Product = paste(
-    "A complete candidate cure regimen. A product may contain one component or a defined",
-    "combination of components, including essential delivery or conditioning procedures."
-  ),
-  Eradication = paste(
-    "Absence of replication-competent HIV such that viral rebound is not expected without",
-    "antiretroviral therapy."
-  ),
-  `ART-free viral remission` = paste(
-    "Sustained control of plasma HIV RNA without antiretroviral therapy."
-  ),
-  `Routine clinical availability` = paste(
-    "Availability outside an early-phase research trial for routine clinical use in the",
-    "healthcare setting assumed by the expert."
-  )
-)

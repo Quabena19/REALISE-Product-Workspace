@@ -9,6 +9,8 @@ required_files <- c(
   file.path("R", "helpers.R"),
   file.path("R", "data_model.R"),
   file.path("R", "export_helpers.R"),
+  file.path("R", "excel_export_helpers.R"),
+  file.path("R", "consolidated_export_helpers.R"),
   file.path("R", "ui_helpers.R"),
   file.path("www", "styles.css"),
   file.path("www", "app.js")
@@ -30,7 +32,7 @@ for (file in r_files) {
 }
 message("R syntax check passed for ", length(r_files), " files.")
 
-required_packages <- c("shiny", "jsonlite", "zip", "testthat")
+required_packages <- c("shiny", "jsonlite", "zip", "openxlsx", "readxl", "testthat")
 missing_packages <- required_packages[!vapply(
   required_packages,
   requireNamespace,
@@ -47,6 +49,10 @@ if (length(missing_packages) > 0L) {
 
 if (!"zipr" %in% getNamespaceExports("zip")) {
   stop("The installed 'zip' package does not export zipr().", call. = FALSE)
+}
+
+if (!all(c("createWorkbook", "saveWorkbook") %in% getNamespaceExports("openxlsx"))) {
+  stop("The installed 'openxlsx' package does not export the required workbook functions.", call. = FALSE)
 }
 
 Sys.setenv(REALISE_PROJECT_ROOT = project_root)

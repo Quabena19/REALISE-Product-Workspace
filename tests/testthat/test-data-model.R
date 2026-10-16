@@ -1,68 +1,298 @@
-testthat::test_that("the session model preserves products and priority selections", {
-  data <- assemble_session_data(
-    input = make_mock_input(),
-    n_products = 3L,
-    started_at = "2026-09-16T12:00:00Z",
-    config = APP_CONFIG
-  )
-
-  testthat::expect_equal(data$metadata$session_code, "EXP-TEST-001")
-  testthat::expect_length(data$products, 3L)
-  testthat::expect_equal(data$products[[1]]$component_codes, c("A", "F"))
-  testthat::expect_true(data$products[[1]]$prioritized)
-  testthat::expect_equal(
-    data$products[[1]]$deep_dive$probability_estimates[[1]]$validation_status,
-    "valid"
-  )
-  testthat::expect_equal(
-    data$products[[1]]$deep_dive$outcome_definition$remission_hiv_rna_threshold_text,
-    "<50 copies/mL or below the assay limit of detection"
-  )
-})
-
-testthat::test_that("session validation catches labels, components, and priority overflow", {
+testthat::test_that("revised sessions retain unaffected profile, declaration, catalogue review, and closing", {
   input <- make_mock_input()
-  input$product_label_1 <- ""
-  input$product_components_2 <- character(0)
-  input$product_label_4 <- "Fourth product"
-  input$product_components_4 <- "J"
-  input$product_outcome_4 <- "R"
-  input$product_availability_4 <- "11-20"
-  input$product_setting_4 <- "B"
-  input$product_priority_4 <- TRUE
-
-  data <- assemble_session_data(
-    input = input,
-    n_products = 4L,
-    started_at = "2026-09-16T12:00:00Z",
-    config = APP_CONFIG
-  )
-  result <- validate_session_data(data, APP_CONFIG)
-
-  testthat::expect_equal(result$status, "errors")
-  testthat::expect_true(any(grepl("Product 1: short label", result$errors, fixed = TRUE)))
-  testthat::expect_true(any(grepl("Product 2: select", result$errors, fixed = TRUE)))
-  testthat::expect_true(any(grepl("No more than", result$errors, fixed = TRUE)))
+  data <- make_session(input = input)
+  testthat::expect_equal(data$metadata$schema_version, APP_CONFIG$schema_version)
+  testthat::expect_equal(data$expert_profile$expertise_areas, input$expertise_applies)
+  testthat::expect_equal(data$expert_profile$primary_expertise_areas, input$expertise_primary)
+  testthat::expect_equal(data$expert_profile$years_cure_related_experience, 12)
+  testthat::expect_equal(data$expert_profile$countries_or_regions, input$regions_worked)
+  testthat::expect_false(any(c("component_expertise", "other_component_expertise") %in% names(data$expert_profile)))
+  testthat::expect_equal(data$opening$financial_interests, "has")
+  testthat::expect_equal(data$opening$financial_interests_details, input$financial_interests_details)
+  testthat::expect_equal(data$component_review$expert_added_components[[1]]$code, "L")
+  testthat::expect_equal(data$component_review$component_refinements[[1]]$recommendation, input$refinement_description_1)
+  testthat::expect_equal(data$closing$most_uncertain_or_changeable_judgments, input$closing_uncertain)
+  testthat::expect_equal(data$closing$additional_comments_or_revisions, input$closing_other)
+  input$missing_components <- "not_sure"
+  testthat::expect_equal(make_session(input = input)$component_review$missing_components_response, "not_sure")
+  input$missing_components <- "do_not_know"
+  testthat::expect_equal(make_session(input = input)$component_review$missing_components_response, "do_not_know")
 })
 
-testthat::test_that("normalized tables use one row per product and estimate", {
-  data <- assemble_session_data(
-    input = make_mock_input(),
-    n_products = 3L,
-    started_at = "2026-09-16T12:00:00Z",
-    config = APP_CONFIG
-  )
-  tables <- session_to_tables(data)
+testthat::test_that("three through five products have independent outcome, eligibility, and free-text regimen responses", {
+  for (count in 3:5) {
+    input <- make_mock_input(count)
+    data <- make_session(count, input)
+    testthat::expect_length(data$products, count)
+    testthat::expect_equal(validate_session_data(data)$status, "ready")
+    for (id in seq_len(count)) {
+      product <- data$products[[id]]
+      testthat::expect_equal(product$product_id, id)
+      testthat::expect_false(any(c("short_label", "deep_dive", "biological_eligibility") %in% names(product)))
+      testthat::expect_equal(product$eligibility$age, input[[paste0("p", id, "_eligibility_age")]])
+      testthat::expect_equal(names(product$eligibility), c("age", "viral_suppression", "cd4", "early_treatment", "pregnancy"))
+      testthat::expect_false(any(c("duration_value", "duration_unit") %in% names(product$regimen)))
+      testthat::expect_equal(product$regimen$inpatient_admissions, input[[paste0("p", id, "_inpatient_admissions")]])
+      testthat::expect_false("inpatient_days" %in% names(product$regimen))
+      testthat::expect_equal(product$regimen$outpatient_visits, input[[paste0("p", id, "_outpatient_visits")]])
+      testthat::expect_length(product$outcome_assessments, 1L)
+    }
+  }
+  testthat::expect_length(make_session(6)$products, 5L)
+})
 
+testthat::test_that("selected components alone create administration rows while inactive text drafts survive", {
+  input <- make_mock_input()
+  input$p1_administrations_G <- "A dormant single administration"
+  input$p1_administration_timing_G <- "At baseline only"
+  data <- make_session(input = input)
+  for (id in 1:3) {
+    product <- data$products[[id]]
+    rows <- product$regimen$component_administrations
+    testthat::expect_equal(vapply(rows, function(x) x$component_code, character(1)), product$component_codes)
+    for (item in rows) {
+      testthat::expect_equal(item$number, input[[paste0("p", id, "_administrations_", item$component_code)]])
+      testthat::expect_equal(item$administration_timing, input[[paste0("p", id, "_administration_timing_", item$component_code)]])
+    }
+  }
+  testthat::expect_equal(data$products[[1]]$input_state$p1_administrations_G, "A dormant single administration")
+  testthat::expect_equal(data$products[[1]]$input_state$p1_administration_timing_G, "At baseline only")
+  input$product_components_1 <- c("F", "G")
+  edited <- make_session(input = input)
+  rows <- edited$products[[1]]$regimen$component_administrations
+  testthat::expect_equal(rows[[2]]$number, "A dormant single administration")
+  testthat::expect_equal(edited$products[[2]], data$products[[2]])
+})
+
+testthat::test_that("selected outcomes retain independent success and durability records and ignore retired dual-outcome input", {
+  input <- make_mock_input()
+  input$p3_estimate_both <- TRUE
+  input$p3_initial_eradication_aspirational <- 95
+  input$p3_initial_remission_aspirational <- 65
+  input$p3_failure_eradication_1_aspirational <- 5
+  data <- make_session(input = input)
+  control <- data$products[[3]]$outcome_assessments
+  testthat::expect_length(control, 1L)
+  testthat::expect_equal(control[[1]]$outcome, "remission")
+  testthat::expect_equal(control[[1]]$initial_success$aspirational, 65)
+  testthat::expect_equal(control[[1]]$conditional_sustained_control[[1]]$aspirational, 85)
+  testthat::expect_equal(vapply(control[[1]]$conditional_sustained_control, function(x) x$followup_years, numeric(1)), c(1, 2, 5, 10))
+  testthat::expect_false("conditional_failure" %in% names(control[[1]]))
+  testthat::expect_true("sustained_control" %in% names(control[[1]]$validation))
+  testthat::expect_false("failure" %in% names(control[[1]]$validation))
+  testthat::expect_false("estimate_both" %in% names(data$products[[3]]))
+  testthat::expect_false("remission_duration_category" %in% names(data$products[[3]]))
+  testthat::expect_false("remission_duration_category" %in% names(data$products[[1]]))
+  testthat::expect_false(any(grepl("sustained_success|p5|p50|p95|assessment_point", names(control[[1]]))))
+  input$product_outcome_3 <- "U"
+  input$p3_estimate_both <- TRUE
+  uncertain <- make_session(input = input)$products[[3]]
+  testthat::expect_length(uncertain$outcome_assessments, 0L)
+  testthat::expect_equal(uncertain$input_state$p3_initial_eradication_aspirational, 95)
+  testthat::expect_equal(uncertain$input_state$p3_initial_remission_aspirational, 65)
+  testthat::expect_false(any(session_to_tables(make_session(input = input))$initial_success_estimates$product_id == 3L))
+  input$product_outcome_3 <- "E"
+  eradication_only <- make_session(input = input)
+  testthat::expect_length(eradication_only$products[[3]]$outcome_assessments, 1L)
+  testthat::expect_equal(eradication_only$products[[3]]$outcome_assessments[[1]]$outcome, "eradication")
+  testthat::expect_equal(eradication_only$products[[3]]$outcome_assessments[[1]]$initial_success$aspirational, 95)
+  testthat::expect_equal(eradication_only$products[[3]]$outcome_assessments[[1]]$conditional_failure[[1]]$aspirational, 5)
+  testthat::expect_true("failure" %in% names(eradication_only$products[[3]]$outcome_assessments[[1]]$validation))
+  testthat::expect_false("conditional_sustained_control" %in% names(eradication_only$products[[3]]$outcome_assessments[[1]]))
+  testthat::expect_equal(eradication_only$products[[2]], data$products[[2]])
+  testthat::expect_false(any(session_to_tables(eradication_only)$initial_success_estimates$product_id == 3L &
+                             session_to_tables(eradication_only)$initial_success_estimates$outcome == "remission"))
+  input$product_outcome_3 <- "R"
+  testthat::expect_equal(make_session(input = input)$products[[3]]$outcome_assessments, control)
+})
+
+testthat::test_that("viral-load definitions remain product-specific free text with inactive drafts preserved", {
+  input <- make_mock_input(5)
+  input$p1_viral_load_threshold <- '<50 copies/mL, sustained; allow "blips"\nReviewed at follow-up'
+  data <- make_session(5, input)
+  for (id in 1:5) {
+    threshold <- input[[paste0("p", id, "_viral_load_threshold")]]
+    testthat::expect_equal(data$products[[id]]$viral_load_threshold, if (id == 2L) "" else threshold)
+    testthat::expect_equal(data$products[[id]]$input_state[[paste0("p", id, "_viral_load_threshold")]], threshold)
+  }
+  for (outcome in c("E", "U")) {
+    input$product_outcome_1 <- outcome
+    switched <- make_session(5, input)
+    testthat::expect_equal(switched$products[[1]]$viral_load_threshold, "")
+    testthat::expect_equal(switched$products[[1]]$input_state$p1_viral_load_threshold, input$p1_viral_load_threshold)
+    testthat::expect_equal(switched$products[[2]], data$products[[2]])
+    testthat::expect_equal(session_to_tables(switched)$outcome_definitions$viral_load_threshold[[1]], "")
+  }
+  input$product_outcome_1 <- "R"
+  testthat::expect_equal(make_session(5, input)$products[[1]], data$products[[1]])
+  for (response in c("", "Unable to judge", "Threshold depends on the assay and follow-up")) {
+    input$p1_viral_load_threshold <- response
+    testthat::expect_equal(make_session(5, input)$products[[1]]$viral_load_threshold, response)
+    testthat::expect_equal(validate_session_data(make_session(5, input))$status, "ready")
+  }
+})
+
+testthat::test_that("unanswered success and sustained control differ from explicit zero", {
+  input <- make_mock_input()
+  input$p1_initial_remission_aspirational <- NULL
+  input$p1_initial_remission_realistic <- 0
+  input$p1_sustained_remission_1_aspirational <- NULL
+  input$p1_sustained_remission_1_realistic <- 0
+  data <- make_session(input = input)
+  assessment <- data$products[[1]]$outcome_assessments[[1]]
+  testthat::expect_true(is.na(assessment$initial_success$aspirational))
+  testthat::expect_equal(assessment$initial_success$realistic, 0)
+  testthat::expect_true(is.na(assessment$conditional_sustained_control[[1]]$aspirational))
+  testthat::expect_equal(assessment$conditional_sustained_control[[1]]$realistic, 0)
+  values <- session_to_input_values(data)
+  testthat::expect_true(is.na(values$p1_initial_remission_aspirational))
+  testthat::expect_equal(values$p1_initial_remission_realistic, 0)
+})
+
+testthat::test_that("all active standard and custom components support Not applicable and arbitrary count/timing text", {
+  input <- make_mock_input()
+  input$custom_component_name_2 <- "Second custom mechanism"
+  input$custom_component_name_3 <- "Third custom mechanism"
+  codes <- c(LETTERS[1:10], LETTERS[12:14])
+  input$product_components_1 <- codes
+  for (code in codes) {
+    input[[paste0("p1_administrations_", code)]] <- "Not applicable"
+    input[[paste0("p1_administration_timing_", code)]] <- paste("Schedule for", code, "depends on response")
+  }
+  data <- make_session(input = input)
+  rows <- data$products[[1]]$regimen$component_administrations
+  testthat::expect_equal(vapply(rows, function(row) row$component_code, character(1)), codes)
+  testthat::expect_true(all(vapply(rows, function(row) identical(row$number, "Not applicable"), logical(1))))
+  for (row in rows) testthat::expect_equal(row$administration_timing, paste("Schedule for", row$component_code, "depends on response"))
+  restored <- session_to_input_values(data)
+  for (code in codes) {
+    testthat::expect_equal(restored[[paste0("p1_administrations_", code)]], "Not applicable")
+    testthat::expect_equal(restored[[paste0("p1_administration_timing_", code)]], paste("Schedule for", code, "depends on response"))
+  }
+  testthat::expect_equal(validate_session_data(data)$status, "ready")
+})
+
+testthat::test_that("eligibility distinguishes no restriction, unable to judge, free qualifications and unanswered without inference", {
+  input <- make_mock_input()
+  input$p1_eligibility_age <- "No relevant restriction"
+  input$p1_eligibility_viral_suppression <- "Unable to judge"
+  input$p1_eligibility_cd4 <- "Consider a threshold of 350 cells/uL"
+  input$p1_eligibility_early_treatment <- ""
+  data <- make_session(input = input)
+  rows <- session_to_tables(data)$biological_eligibility
+  rows <- rows[rows$product_id == 1L, ]
+  testthat::expect_equal(rows$response_status[rows$domain_code == "age"], "no_relevant_restriction")
+  testthat::expect_equal(rows$response_status[rows$domain_code == "viral_suppression"], "unable_to_judge")
+  testthat::expect_equal(rows$response_status[rows$domain_code == "cd4"], "described")
+  testthat::expect_equal(rows$response_status[rows$domain_code == "early_treatment"], "unanswered")
+  testthat::expect_equal(data$products[[1]]$eligibility$pregnancy, input$p1_eligibility_pregnancy)
+  testthat::expect_equal(data$products[[2]]$eligibility$age, input$p2_eligibility_age)
+})
+
+testthat::test_that("normalized tables preserve IDs and separate success from durability without retired fields", {
+  data <- make_session()
+  tables <- session_to_tables(data)
+  required <- c("session", "expertise_areas", "component_review", "component_catalogue", "products",
+                "product_components", "outcome_definitions", "delivery_requirements", "delivery_settings",
+                "biological_eligibility", "regimen", "component_administrations", "initial_success_estimates",
+                "durability_estimates", "closing")
+  testthat::expect_setequal(names(tables), required)
   testthat::expect_equal(nrow(tables$products), 3L)
-  testthat::expect_equal(nrow(tables$probability_estimates), 4L)
-  testthat::expect_equal(nrow(tables$remission_duration_estimates), 6L)
-  testthat::expect_equal(nrow(tables$rebound_and_disengagement), 2L)
-  testthat::expect_equal(
-    tables$outcome_definitions$remission_hiv_rna_threshold_text[[1]],
-    "<50 copies/mL or below the assay limit of detection"
-  )
-  testthat::expect_true(all(c("p5_percent", "p50_percent", "p95_percent") %in%
-    names(tables$probability_estimates)))
-  testthat::expect_equal(nrow(tables$monitoring_schedule), 18L)
+  testthat::expect_equal(nrow(tables$product_components), 6L)
+  testthat::expect_equal(nrow(tables$component_administrations), 6L)
+  testthat::expect_equal(nrow(tables$initial_success_estimates), 3L)
+  testthat::expect_equal(nrow(tables$durability_estimates), 12L)
+  testthat::expect_false("estimate_both" %in% names(tables$products))
+  testthat::expect_equal(tables$outcome_definitions$viral_load_threshold,
+    vapply(data$products, function(product) product$viral_load_threshold, character(1)))
+  testthat::expect_false("K" %in% tables$component_catalogue$component_code)
+  testthat::expect_true(all(c("A", "J", "L") %in% tables$component_catalogue$component_code))
+  for (table in tables) {
+    testthat::expect_true("session_code" %in% names(table))
+    testthat::expect_false(any(grepl("product_label|short_label|assessment_point|p5_percent|p50_percent|p95_percent|inpatient_days", names(table))))
+    if (nrow(table)) testthat::expect_true(all(table$session_code == data$metadata$session_code))
+    if ("product_id" %in% names(table)) testthat::expect_true(all(table$product_id %in% tables$products$product_id))
+  }
+  testthat::expect_equal(tables$component_administrations$component_code, tables$product_components$component_code)
+  testthat::expect_true(all(tables$durability_estimates$followup_years %in% c(1, 2, 5, 10)))
+  testthat::expect_true(all(tables$initial_success_estimates$denominator == 100))
+  testthat::expect_true(all(tables$initial_success_estimates$denominator_population == "treated_recipients"))
+  remission <- tables$durability_estimates$outcome == "remission"
+  testthat::expect_equal(tables$durability_estimates$denominator[remission],
+    vapply(tables$durability_estimates$product_id[remission], function(id) data$products[[id]]$outcome_assessments[[1]]$initial_success$realistic, numeric(1)))
+  testthat::expect_true(all(tables$durability_estimates$denominator[!remission] == 100))
+  testthat::expect_true(all(tables$durability_estimates$denominator_population[remission] == "initial_responders_under_realistic_initial_success"))
+  testthat::expect_true(all(tables$durability_estimates$denominator_population[!remission] == "initial_responders"))
+  testthat::expect_true(all(tables$durability_estimates$unit[remission] == "percentage"))
+  testthat::expect_true(all(tables$durability_estimates$measurement_definition[remission] == "conditional_sustained_art_free_viral_control"))
+  testthat::expect_true(all(tables$durability_estimates$time_origin[remission] == "initial_confirmation_of_viral_control"))
+  testthat::expect_equal(tables$durability_estimates$estimate_type,
+    ifelse(tables$durability_estimates$outcome == "remission", "conditional_sustained_viral_control_percentage", "cumulative_failure"))
+  testthat::expect_false(any(c("remission_duration_category", "remission_duration_label") %in% names(tables$outcome_definitions)))
+  testthat::expect_false(any(c("duration_value", "duration_unit") %in% names(tables$regimen)))
+  testthat::expect_true(all(tables$durability_estimates$time_origin_status[remission] == "specified"))
+  testthat::expect_true(all(tables$durability_estimates$time_origin_status[!remission] == "provisional"))
+  testthat::expect_equal(tables$biological_eligibility$response_text,
+    unlist(lapply(data$products, function(product) unname(unlist(product$eligibility))), use.names = FALSE))
+})
+
+testthat::test_that("each product uses its Realistic initial success for both sustained percentage scenarios without rescaling", {
+  input <- make_mock_input()
+  input$product_outcome_2 <- "R"
+  input$p1_initial_remission_aspirational <- 90
+  input$p1_initial_remission_realistic <- 30
+  input$p2_initial_remission_aspirational <- 80
+  input$p2_initial_remission_realistic <- 70
+  data <- make_session(input = input)
+  for (id in 1:2) {
+    assessment <- data$products[[id]]$outcome_assessments[[1]]
+    measurement <- assessment$durability_measurement
+    testthat::expect_equal(measurement$denominator, c(30, 70)[[id]])
+    testthat::expect_equal(measurement$denominator_status, "valid")
+    testthat::expect_equal(measurement$denominator_population, "initial_responders_under_realistic_initial_success")
+    testthat::expect_equal(measurement$unit, "percentage")
+    testthat::expect_equal(measurement$time_origin, "initial_confirmation_of_viral_control")
+  }
+  original <- data$products[[1]]$outcome_assessments[[1]]$conditional_sustained_control
+  input$p1_initial_remission_realistic <- 70
+  changed <- make_session(input = input)
+  testthat::expect_equal(changed$products[[1]]$outcome_assessments[[1]]$durability_measurement$denominator, 70)
+  testthat::expect_equal(changed$products[[1]]$outcome_assessments[[1]]$conditional_sustained_control, original)
+  testthat::expect_equal(changed$products[[2]], data$products[[2]])
+  for (denominator in c(NA_real_, 0, 30.5)) {
+    input$p1_initial_remission_realistic <- denominator
+    recorded <- make_session(input = input)$products[[1]]$outcome_assessments[[1]]
+    testthat::expect_equal(recorded$conditional_sustained_control, original)
+    testthat::expect_equal(recorded$durability_measurement$denominator_status,
+      if (is.na(denominator)) "required" else if (denominator == 0) "undefined" else "invalid")
+    testthat::expect_false(recorded$validation$sustained_control$status == "valid")
+  }
+})
+
+testthat::test_that("historical durability joins require matching session and product keys while archives remain intact", {
+  archive <- previous_scenario_session_fixture()
+  archive$metadata$session_code <- "FOREIGN-SESSION"
+  data <- assemble_session_data(make_mock_input(), 3L, "2026-10-04T12:00:00Z", APP_CONFIG, legacy_session = archive)
+  testthat::expect_equal(data$legacy_session, archive)
+  testthat::expect_true(all(vapply(data$products, function(product) is.null(product$historical_durability), logical(1))))
+  testthat::expect_false(any(session_to_tables(data)$durability_estimates$is_historical))
+  testthat::expect_false(any(session_to_consolidated_rows(data)$record_type == "historical_response"))
+  archive$metadata$session_code <- data$metadata$session_code
+  same <- assemble_session_data(make_mock_input(), 3L, "2026-10-04T12:00:00Z", APP_CONFIG, legacy_session = archive)
+  testthat::expect_equal(same$products[[1]]$historical_durability$session_code, same$metadata$session_code)
+  testthat::expect_true(any(session_to_tables(same)$durability_estimates$is_historical))
+})
+
+testthat::test_that("unrelated delivery and monitoring multiselect responses and labels remain unchanged", {
+  data <- make_session()
+  product <- data$products[[1]]
+  testthat::expect_equal(as.character(product$delivery$minimum_setting), c("referral", "hospital"))
+  testthat::expect_equal(as.character(product$delivery$immediate_monitoring), c("overnight", "other"))
+  testthat::expect_equal(as.character(product$delivery$long_term_monitoring), c("enhanced", "other"))
+  tables <- session_to_tables(data)
+  testthat::expect_equal(tables$delivery_settings$setting_code[tables$delivery_settings$product_id == 1L], c("referral", "hospital"))
+  testthat::expect_equal(tables$delivery_settings$setting_label[tables$delivery_settings$product_id == 1L], names(MINIMUM_SETTING_CHOICES)[1:2])
+  testthat::expect_equal(tables$delivery_requirements$immediate_monitoring[[1]], "overnight | other")
+  testthat::expect_equal(tables$delivery_requirements$long_term_monitoring[[1]], "enhanced | other")
+  testthat::expect_equal(tables$delivery_requirements$immediate_monitoring_label[[1]], "Overnight inpatient monitoring | Other")
 })

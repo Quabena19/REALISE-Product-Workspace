@@ -1,5 +1,10 @@
-required_packages <- c("shiny", "jsonlite", "zip")
-missing_packages <- setdiff(required_packages, rownames(installed.packages()))
+required_packages <- c("shiny", "jsonlite", "zip", "openxlsx")
+missing_packages <- required_packages[!vapply(
+  required_packages,
+  requireNamespace,
+  quietly = TRUE,
+  FUN.VALUE = logical(1)
+)]
 if (length(missing_packages) > 0L) {
   stop(
     paste0(
@@ -17,6 +22,8 @@ source(file.path("R", "constants.R"), local = TRUE)
 source(file.path("R", "helpers.R"), local = TRUE)
 source(file.path("R", "data_model.R"), local = TRUE)
 source(file.path("R", "export_helpers.R"), local = TRUE)
+source(file.path("R", "excel_export_helpers.R"), local = TRUE)
+source(file.path("R", "recovery_helpers.R"), local = TRUE)
 source(file.path("R", "ui_helpers.R"), local = TRUE)
 
 options(shiny.maxRequestSize = 10 * 1024^2)
@@ -51,7 +58,7 @@ ui <- navbarPage(
     title = "Start",
     value = "start",
     div(
-      class = "content-shell",
+      class = "content-shell start-workspace",
       section_header(
         "0",
         "Interview setup",
@@ -96,32 +103,23 @@ ui <- navbarPage(
       div(
         class = "panel-card opening-script",
         h3("Opening script"),
-        p("Thank you for taking part in our study."),
-        p(
-          paste(
-            "Our study seeks to use an HIV epidemic model to examine the population health effects",
-            "of plausible future HIV cure products, alongside current and emerging antiretroviral",
-            "therapy, in high-prevalence, low- and middle-income countries."
-          )
-        ),
-        p(
-          paste(
-            "This interview explores plausible product configurations and elicits expert judgments",
-            "about their intended outcomes, probability of success, durability, and post-treatment monitoring."
-          )
-        ),
-        p(
-          paste(
-            "We are asking for your professional judgment. We do not expect certainty or consensus.",
-            "Please distinguish evidence from assumptions and tell us when a question falls outside your expertise."
-          )
-        ),
-        p(
-          paste(
-            "You may revise an answer, skip any question, or stop at any time. Please do not share",
-            "proprietary, confidential, trade-secret, or other information you are not authorized to disclose."
-          )
-        )
+        opening_script_ui()
+      ),
+      div(
+        class = "panel-card",
+        h3("Declaration of financial and/or non-financial interests"),
+        radioButtons("financial_interests", "",
+                     choices = c("I have interests to disclose" = "has",
+                                 "I have no interests to disclose" = "no"),
+                     selected = character(0)),
+        conditionalPanel(condition = "input.financial_interests == 'has'",
+                         textAreaInput("financial_interests_details", "Interests to disclose", rows = 3, width = "100%"))
+      ),
+      div(
+        class = "panel-card facilitator-only",
+        h3("Restore a saved interview"),
+        fileInput("restore_json", "Saved session or autosave JSON", accept = ".json"),
+        uiOutput("restore_status")
       ),
       h3("Working terms"),
       working_terms_ui(),
@@ -136,16 +134,16 @@ ui <- navbarPage(
     title = "Profile",
     value = "profile",
     div(
-      class = "content-shell",
+      class = "content-shell profile-workspace",
       section_header(
         "1",
         "Expert profile",
-        "Document the expert's relevant domains, professional experience, and component-specific expertise."
+        "Document the expert's relevant domains and professional experience."
       ),
       div(
         class = "panel-card",
         h3("Q1. Areas of expertise"),
-        p("Select all areas that apply, then identify the expert's primary area or areas."),
+        p("Which areas describe your relevant expertise? Select all that apply, then identify primary area(s)."),
         fluidRow(
           column(
             6,
@@ -161,7 +159,7 @@ ui <- navbarPage(
             checkboxGroupInput(
               "expertise_primary",
               "Primary area or areas",
-              choices = EXPERTISE_AREAS,
+              choices = character(0),
               selected = character(0)
             )
           )
@@ -190,26 +188,11 @@ ui <- navbarPage(
             8,
             textAreaInput(
               "regions_worked",
-              "Countries or geographic regions in which the expert has worked",
+              "Countries or geographic regions in which you have worked",
               rows = 3,
               width = "100%"
             )
           )
-        )
-      ),
-      div(
-        class = "panel-card",
-        h3("Q3. Component-specific expertise"),
-        checkboxGroupInput(
-          "component_expertise",
-          "Select all that apply",
-          choices = COMPONENT_EXPERTISE_AREAS,
-          selected = character(0),
-          inline = TRUE
-        ),
-        conditionalPanel(
-          condition = "input.component_expertise && input.component_expertise.indexOf('other') >= 0",
-          textInput("other_component_expertise", "Other component-specific expertise")
         )
       ),
       nav_footer(
@@ -232,34 +215,35 @@ ui <- navbarPage(
         "Review the preliminary component library, identify omissions, and record recommended refinements."
       ),
       facilitator_note("Keep the component library visible while discussing missing or overlapping categories."),
+      p("A component is described as an individual therapeutic mechanism, intervention, procedure or other building block.", class = "question-text"),
       component_library_ui(),
       div(
-        class = "panel-card",
+        class = "panel-card component-review-questions",
         h3("Q4. Missing components"),
         radioButtons(
           "missing_components",
-          "Are any components missing from this list?",
+          "Are there any components missing from our list?",
           choices = c(
             "Yes" = "yes",
             "No" = "no",
             "Not sure" = "not_sure",
-            "I do not know" = "do_not_know"
+            "I don’t know" = "do_not_know"
           ),
           selected = character(0),
           inline = TRUE
         ),
         conditionalPanel(
           condition = "input.missing_components == 'yes'",
-          h4("Q5. Additional components"),
+          h4("Q5. If yes, can you list and briefly describe these components?"),
           custom_component_row_ui(1),
           custom_component_row_ui(2),
           custom_component_row_ui(3)
         )
       ),
       div(
-        class = "panel-card",
+        class = "panel-card component-review-questions",
         h3("Q6. Components to remove, relabel, or refine"),
-        p("Record only recommendations the expert considers necessary. Leave blank if none."),
+        p("Are there any components that should be removed, relabeled or refined? Please specify"),
         refinement_row_ui(1),
         refinement_row_ui(2),
         refinement_row_ui(3)
@@ -274,178 +258,73 @@ ui <- navbarPage(
   ),
 
   tabPanel(
-    title = "Build products",
+    title = "Products",
     value = "products",
     div(
-      class = "content-shell",
-      section_header(
-        "3",
-        "Construct plausible cure products",
-        "Build distinct complete regimens, assign their intended outcomes and availability assumptions, and select up to three for detailed assessment."
-      ),
-      facilitator_note(
-        "Aim for at least three scientifically plausible products. Read each product back to the expert after completing it."
-      ),
-      tags$details(
-        class = "component-details",
-        tags$summary("Show or hide the candidate component library"),
-        component_library_ui()
-      ),
+      class = "content-shell product-workspace",
+      section_header("3", "Construction of Plausible Cure Products",
+                     "Complete all questions for one product before moving to the next. Products 1–3 are the core set; Products 4–5 are optional."),
+      p("A product is defined as a complete candidate HIV cure regimen. A product may consist of a single component or a defined combination of components that together constitute the complete treatment regimen.", class = "question-text"),
+      p("Clinical availability refers to availability outside an early-phase research trial for routine clinical use under the conditions specified for the product.", class = "question-text"),
+      p("You may propose as many distinct products as you consider plausible, but please aim to identify your three best candidate products. You may revise, add, or remove products at any point during the interview.", class = "question-text"),
+      facilitator_note("Read each completed product back to the expert. Use the product ribbon to return to an earlier product."),
+      uiOutput("current_product_label"),
+      lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
+        conditionalPanel(condition = paste0("output.n_products >= ", product_id,
+                                            " && output.active_product == ", product_id),
+                         product_editor_ui(product_id))
+      }),
       div(
         class = "product-controls",
-        actionButton("add_product", "Add product", class = "btn btn-primary"),
-        actionButton("remove_product", "Remove last product", class = "btn btn-default"),
-        uiOutput("priority_status")
+        conditionalPanel(condition = "output.active_product > 1",
+                         actionButton("previous_product", "Previous product", class = "btn btn-default")),
+        conditionalPanel(condition = "output.active_product < output.n_products",
+                         actionButton("next_product", "Next product", class = "btn btn-primary")),
+        conditionalPanel(condition = "output.active_product >= 3 && output.n_products < 5",
+                         actionButton("add_product", "Add Product", class = "btn btn-primary")),
+        conditionalPanel(condition = "output.n_products > 3 && output.active_product == output.n_products",
+                         actionButton("remove_product", "Remove last optional product", class = "btn btn-default")),
+        uiOutput("product_count_status")
       ),
-      lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
-        conditionalPanel(
-          condition = paste0("output.n_products >= ", product_id),
-          product_editor_ui(product_id)
-        )
-      }),
-      nav_footer(
-        previous_id = "back_products_components",
-        previous_label = "Candidate components",
-        next_id = "next_products_conditions",
-        next_label = "Conditions and outcomes"
-      )
+      nav_footer(previous_id = "back_products_components", previous_label = "Candidate components",
+                 next_id = "next_products_review", next_label = "Closing and export")
     )
   ),
-
-  tabPanel(
-    title = "Conditions",
-    value = "conditions",
-    div(
-      class = "content-shell",
-      section_header(
-        "4",
-        "Product conditions and outcome definitions",
-        "Define the biological, clinical, delivery, and infrastructure conditions required for each prioritized product and make its outcome estimand explicit."
-      ),
-      uiOutput("deep_dive_empty"),
-      lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
-        conditionalPanel(
-          condition = product_deep_dive_condition(product_id),
-          conditions_product_ui(product_id)
-        )
-      }),
-      nav_footer(
-        previous_id = "back_conditions_products",
-        previous_label = "Build products",
-        next_id = "next_conditions_effectiveness",
-        next_label = "Effectiveness and durability"
-      )
-    )
-  ),
-
-  tabPanel(
-    title = "Effectiveness",
-    value = "effectiveness",
-    div(
-      class = "content-shell",
-      section_header(
-        "5",
-        "Product effectiveness and durability",
-        paste(
-          "Review the product-specific definition carried forward from Section 4, then elicit",
-          "plausible uncertainty bounds, the best estimate, remission duration, and assumptions",
-          "about rebound and disengagement."
-        )
-      ),
-      div(
-        class = "panel-card",
-        h3("Uncertainty scale"),
-        p(
-          strong("Pessimistic plausible, P5: "),
-          "only a 5 percent chance that the true value is lower."
-        ),
-        p(
-          strong("Best estimate, P50: "),
-          "the median judgment."
-        ),
-        p(
-          strong("Optimistic plausible, P95: "),
-          "only a 5 percent chance that the true value is higher."
-        ),
-        p("These are credible judgments, not the worst and best values that can be imagined."),
-        facilitator_note(
-          "Obtain the judgments before discussing the visual range. If values are reversed, ask the expert to review them; never reorder them automatically."
-        )
-      ),
-      uiOutput("deep_dive_empty_effectiveness"),
-      lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
-        conditionalPanel(
-          condition = product_deep_dive_condition(product_id),
-          effectiveness_product_ui(product_id)
-        )
-      }),
-      nav_footer(
-        previous_id = "back_effectiveness_conditions",
-        previous_label = "Conditions and outcomes",
-        next_id = "next_effectiveness_monitoring",
-        next_label = "Monitoring"
-      )
-    )
-  ),
-
-  tabPanel(
-    title = "Monitoring",
-    value = "monitoring",
-    div(
-      class = "content-shell",
-      section_header(
-        "6",
-        "Product-specific monitoring and follow-up",
-        "Specify the minimum monitoring needed for safe routine clinical use rather than the schedule of an early-phase trial."
-      ),
-      uiOutput("deep_dive_empty_monitoring"),
-      lapply(seq_len(APP_CONFIG$maximum_product_count), function(product_id) {
-        conditionalPanel(
-          condition = product_deep_dive_condition(product_id),
-          monitoring_product_ui(product_id)
-        )
-      }),
-      nav_footer(
-        previous_id = "back_monitoring_effectiveness",
-        previous_label = "Effectiveness and durability",
-        next_id = "next_monitoring_review",
-        next_label = "Closing and export"
-      )
-    )
-  ),
-
   tabPanel(
     title = "Review and export",
     value = "review",
     div(
       class = "content-shell",
       section_header(
-        "7",
+        "4",
         "Closing assessment and export",
         "Record final reflections, review the products and validation messages, then save the complete session."
       ),
       div(
         class = "panel-card",
-        h3("Q15. Final assessment"),
-        textAreaInput(
-          "closing_uncertain",
-          "Which judgments today are most uncertain or most likely to change as evidence develops?",
-          rows = 4,
-          width = "100%"
+        h3("Closing remarks"),
+        div(
+          class = "closing-questions",
+          textAreaInput(
+            "closing_uncertain",
+            "Q9. Which of your judgments today are most uncertain or most likely to change as evidence develops?",
+            rows = 4,
+            width = "100%"
+          ),
+          textAreaInput(
+            "closing_missing",
+            "Q10. Are there any important product characteristics, assumptions, or model inputs that we did not ask about but should consider?",
+            rows = 4,
+            width = "100%"
+          ),
+          textAreaInput(
+            "closing_other",
+            "Q11. Is there anything else you would like to add or revise before we close?",
+            rows = 4,
+            width = "100%"
+          )
         ),
-        textAreaInput(
-          "closing_missing",
-          "Are there important product characteristics, assumptions, or model inputs that were not asked about?",
-          rows = 4,
-          width = "100%"
-        ),
-        textAreaInput(
-          "closing_other",
-          "Is there anything else to add or revise before closing?",
-          rows = 4,
-          width = "100%"
-        ),
-        p(strong("Thank you for sharing your professional judgment."))
+        p(strong("Thank you for your time"))
       ),
       h3("Product review"),
       uiOutput("review_products"),
@@ -456,8 +335,9 @@ ui <- navbarPage(
         h3("Save interview files"),
         p(
           paste(
-            "The primary save creates one timestamped interview folder in WashU Box containing",
-            "the complete JSON record, normalized CSV files, and a validation report."
+            "Download one Excel workbook organized by questionnaire section to review the interview.",
+            "The WashU Box save creates one timestamped interview folder containing the workbook,",
+            "complete JSON record, consolidated and normalized CSV files, and a validation report."
           )
         ),
         p(
@@ -467,41 +347,58 @@ ui <- navbarPage(
         uiOutput("save_destination"),
         div(
           class = "export-controls",
+          downloadButton("download_excel", "Download interview Excel workbook", class = "btn btn-primary"),
           actionButton(
             "save_checkpoint",
-            "Save JSON and CSV files to WashU Box",
-            class = "btn btn-primary"
+            "Save interview files to WashU Box",
+            class = "btn btn-default"
           ),
+          downloadButton("download_consolidated_csv", "Download consolidated interview CSV", class = "btn btn-default"),
           downloadButton("download_json", "Download complete JSON", class = "btn btn-default"),
           downloadButton("download_bundle", "Download CSV and JSON bundle", class = "btn btn-default")
         ),
         uiOutput("last_saved_path")
       ),
       nav_footer(
-        previous_id = "back_review_monitoring",
-        previous_label = "Monitoring"
+        previous_id = "back_review_products",
+        previous_label = "Products"
       )
     )
   )
 )
 
 server <- function(input, output, session) {
-  session_started_at <- format_utc()
+  session_started_at <- reactiveVal(format_utc())
   n_products <- reactiveVal(APP_CONFIG$default_product_count)
+  active_product <- reactiveVal(1L)
+  legacy_session <- reactiveVal(NULL)
+  restored_component_selections <- reactiveVal(list())
+  restore_message <- reactiveVal("")
   last_saved <- reactiveVal("")
 
   output$n_products <- reactive(n_products())
   outputOptions(output, "n_products", suspendWhenHidden = FALSE)
+  output$active_product <- reactive(active_product())
+  outputOptions(output, "active_product", suspendWhenHidden = FALSE)
 
-  active_priority_count <- reactive({
-    sum(vapply(
-      seq_len(n_products()),
-      function(product_id) isTRUE(input[[paste0("product_priority_", product_id)]]),
-      logical(1)
-    ))
-  })
+  go_to_product <- function(id, navigate = FALSE) {
+    active_product(max(1L, min(n_products(), as.integer(id))))
+    if (navigate) updateNavbarPage(session, "main_nav", selected = "products")
+    session$sendCustomMessage("scrollToProduct", list(product_id = active_product()))
+  }
 
-  component_choices <- reactive({
+  observeEvent(input$expertise_applies, {
+    applies <- as.character(input$expertise_applies %||% character(0))
+    primary <- isolate(as.character(input$expertise_primary %||% character(0)))
+    remaining <- intersect(primary, applies)
+    if (length(setdiff(primary, applies)) > 0L) {
+      showNotification("Primary areas were removed because they are no longer selected as Applies.", type = "message")
+    }
+    updateCheckboxGroupInput(session, "expertise_primary",
+                             choices = EXPERTISE_AREAS[unname(EXPERTISE_AREAS) %in% applies], selected = remaining)
+  }, ignoreNULL = FALSE)
+
+  component_choices_from_input <- function(values) {
     labels <- paste0(
       COMPONENT_LIBRARY$code,
       " - ",
@@ -514,7 +411,7 @@ server <- function(input, output, session) {
     )
     choices <- stats::setNames(COMPONENT_LIBRARY$code, labels)
 
-    custom <- collect_custom_components(input)
+    custom <- collect_custom_components(values)
     if (length(custom) > 0L) {
       for (item in custom) {
         label <- if (nonempty(item$component)) {
@@ -526,7 +423,8 @@ server <- function(input, output, session) {
       }
     }
     choices
-  })
+  }
+  component_choices <- reactive(component_choices_from_input(input))
 
   for (product_id in seq_len(APP_CONFIG$maximum_product_count)) {
     local({
@@ -534,7 +432,10 @@ server <- function(input, output, session) {
 
       output[[paste0("product_components_ui_", id)]] <- renderUI({
         choices <- component_choices()
-        selected <- isolate(input[[paste0("product_components_", id)]]) %||% character(0)
+        component_id <- paste0("product_components_", id)
+        pending <- restored_component_selections()
+        selected <- if (component_id %in% names(pending)) pending[[component_id]] else
+          isolate(input[[component_id]]) %||% character(0)
         selected <- intersect(as.character(selected), unname(choices))
         checkboxGroupInput(
           paste0("product_components_", id),
@@ -544,20 +445,21 @@ server <- function(input, output, session) {
           inline = TRUE
         )
       })
+      outputOptions(output, paste0("product_components_ui_", id), suspendWhenHidden = FALSE)
+      observeEvent(input[[paste0("product_components_", id)]], {
+        component_id <- paste0("product_components_", id)
+        pending <- isolate(restored_component_selections())
+        if (!is.null(pending[[component_id]]) &&
+            setequal(as.character(input[[component_id]] %||% character(0)), pending[[component_id]])) {
+          pending[[component_id]] <- NULL
+          restored_component_selections(pending)
+        }
+      }, ignoreNULL = FALSE)
 
-      heading_text <- reactive({
-        label <- clean_text(input[[paste0("product_label_", id)]])[1]
-        if (nzchar(label)) paste0("Product ", id, ": ", label) else paste0("Product ", id)
-      })
+      output[[paste0("product_heading_", id)]] <- renderText(paste0("Product ", id))
 
-      output[[paste0("product_heading_conditions_", id)]] <- renderText(heading_text())
-      output[[paste0("product_heading_effectiveness_", id)]] <- renderText(heading_text())
-      output[[paste0("product_heading_monitoring_", id)]] <- renderText(heading_text())
-
-      output[[paste0("effectiveness_definition_", id)]] <- renderUI({
-        definition <- collect_outcome_definition(input, id)
-        outcome_code <- clean_text(input[[paste0("product_outcome_", id)]])[1]
-        outcome_definition_carryover_ui(definition, outcome_code)
+      output[[paste0("remission_denominator_question_", id)]] <- renderUI({
+        remission_denominator_question_ui(input[[paste0("p", id, "_initial_remission_realistic")]])
       })
 
       for (outcome_key in c("eradication", "remission")) {
@@ -565,20 +467,36 @@ server <- function(input, output, session) {
           outcome <- outcome_key
           output_id <- paste0("probability_feedback_", id, "_", outcome)
           output[[output_id]] <- renderUI({
-            prefix <- paste0("p", id, "_prob_", outcome, "_")
-            validation <- validate_probability_triplet(
-              input[[paste0(prefix, "p5")]],
-              input[[paste0(prefix, "p50")]],
-              input[[paste0(prefix, "p95")]]
-            )
-            quantile_feedback_ui(validation)
+            assessment <- collect_outcome_assessment(input, id, outcome)
+            validation <- validate_outcome_assessment(assessment$initial_success,
+                                                      if (outcome == "remission") assessment$conditional_sustained_control else
+                                                        assessment$conditional_failure,
+                                                      outcome = outcome,
+                                                      denominator = if (outcome == "remission") assessment$initial_success$realistic else 100)
+            messages <- c(validation$errors, validation$warnings)
+            if (length(messages)) {
+              div(class = "validation-message invalid",
+                  tags$ul(lapply(messages, tags$li)))
+            }
           })
         })
       }
 
-      output[[paste0("duration_feedback_", id)]] <- renderUI({
-        triplet <- collect_duration_triplet(input, id)
-        duration_feedback_ui(validate_duration_triplet(triplet))
+      for (component_code in LETTERS[1:14]) {
+        local({
+          code <- component_code
+          output[[paste0("administration_label_", id, "_", code)]] <- renderText({
+            choices <- component_choices()
+            label <- names(choices)[match(code, unname(choices))]
+            if (length(label) && !is.na(label)) label else code
+          })
+          outputOptions(output, paste0("administration_label_", id, "_", code), suspendWhenHidden = FALSE)
+        })
+      }
+      observeEvent(input[[paste0("select_product_", id)]], {
+        if (id <= n_products()) {
+          go_to_product(id, navigate = TRUE)
+        }
       })
     })
   }
@@ -586,10 +504,6 @@ server <- function(input, output, session) {
   output$product_ribbon <- renderUI({
     choices <- component_choices()
     cards <- lapply(seq_len(n_products()), function(product_id) {
-      label <- clean_text(input[[paste0("product_label_", product_id)]])[1]
-      if (!nzchar(label)) {
-        label <- paste0("Product ", product_id)
-      }
       selected_components <- as.character(
         input[[paste0("product_components_", product_id)]] %||% character(0)
       )
@@ -601,64 +515,102 @@ server <- function(input, output, session) {
         paste(component_labels, collapse = " + ")
       }
       outcome <- choice_label(input[[paste0("product_outcome_", product_id)]], OUTCOME_CHOICES)
-      priority_class <- if (isTRUE(input[[paste0("product_priority_", product_id)]])) {
-        "ribbon-product priority"
-      } else {
-        "ribbon-product"
-      }
-
-      div(
-        class = priority_class,
-        strong(paste0("P", product_id, "  ", label)),
-        span(component_summary, title = component_summary),
-        span(if (nzchar(outcome)) outcome else "Outcome not set")
+      actionButton(
+        paste0("select_product_", product_id),
+        label = tagList(strong(paste0("P", product_id)),
+                        span(component_summary, title = component_summary),
+                        span(if (nzchar(outcome)) outcome else "Outcome not set")),
+        class = if (product_id == active_product()) "ribbon-product active" else "ribbon-product",
+        title = paste0("Edit Product ", product_id)
       )
     })
     tagList(cards)
   })
 
-  output$priority_status <- renderUI({
-    count <- active_priority_count()
-    maximum <- APP_CONFIG$maximum_prioritized_products
-    if (count == 0L) {
-      div(class = "priority-status warning", "Select at least one product for detailed assessment.")
-    } else if (count > maximum) {
-      div(
-        class = "priority-status invalid",
-        paste0(count, " selected; reduce to no more than ", maximum, ".")
-      )
-    } else {
-      div(
-        class = "priority-status valid",
-        paste0(count, " of ", maximum, " detailed-assessment slots selected.")
-      )
-    }
+  output$current_product_label <- renderUI({
+    id <- active_product()
+    div(class = "current-product-indicator", strong(paste0("Currently editing Product ", id)))
   })
-
-  no_priority_message <- reactive({
-    if (active_priority_count() == 0L) {
-      div(
-        class = "review-card validation-summary warnings",
-        strong("No products are currently selected for detailed assessment."),
-        p("Return to Build products and select up to three products to carry forward.")
-      )
-    }
+  output$product_count_status <- renderUI({
+    span(class = "product-count-status", paste0(n_products(), " of 5 products; all receive the complete assessment."))
   })
-  output$deep_dive_empty <- renderUI(no_priority_message())
-  output$deep_dive_empty_effectiveness <- renderUI(no_priority_message())
-  output$deep_dive_empty_monitoring <- renderUI(no_priority_message())
 
   current_session <- reactive({
     assemble_session_data(
       input = input,
       n_products = n_products(),
-      started_at = session_started_at,
-      config = APP_CONFIG
+      started_at = session_started_at(),
+      config = APP_CONFIG,
+      legacy_session = legacy_session()
     )
   })
 
   current_validation <- reactive({
     validate_session_data(current_session(), APP_CONFIG)
+  })
+
+  update_restored_input <- function(id, value, values) {
+    if (identical(id, "interview_date")) {
+      updateDateInput(session, id, value = as.Date(value))
+    } else if (grepl("^product_components_[1-5]$", id)) {
+      updateCheckboxGroupInput(session, id, choices = component_choices_from_input(values), selected = value)
+    } else if (identical(id, "expertise_primary")) {
+      applies <- as.character(values$expertise_applies %||% character(0))
+      updateCheckboxGroupInput(session, id,
+                               choices = EXPERTISE_AREAS[unname(EXPERTISE_AREAS) %in% applies],
+                               selected = intersect(as.character(value), applies))
+    } else if (identical(id, "expertise_applies") || grepl("_(minimum_setting|immediate_monitoring|long_term_monitoring)$", id)) {
+      updateCheckboxGroupInput(session, id, selected = value)
+    } else if (id %in% c("financial_interests", "missing_components")) {
+      updateRadioButtons(session, id, selected = value)
+    } else if (grepl("^product_(outcome|availability)_[1-5]$", id)) {
+      updateSelectInput(session, id, selected = value)
+    } else if (grepl("^p[1-5]_(initial_(eradication|remission)_(aspirational|realistic)|(failure_eradication|sustained_remission)_(1|2|5|10)_(aspirational|realistic))$", id)) {
+      number <- safe_number(value)
+      session$sendInputMessage(id, list(value = if (is.na(number)) NULL else number))
+    } else if (identical(id, "years_experience")) {
+      updateNumericInput(session, id, value = safe_number(value))
+    } else if (id %in% c("financial_interests_details", "regions_worked", "closing_uncertain", "closing_missing", "closing_other") ||
+               grepl("^(custom_component_description|refinement_description)_|_eligibility_(age|viral_suppression|cd4|early_treatment|pregnancy)$", id)) {
+      updateTextAreaInput(session, id, value = clean_text(value)[1])
+    } else {
+      updateTextInput(session, id, value = clean_text(value)[1])
+    }
+  }
+
+  observeEvent(input$restore_json, {
+    file <- input$restore_json
+    if (is.null(file) || !nrow(file)) return()
+    restored <- tryCatch(read_session_for_restore(file$datapath[[1]]), error = function(error) error)
+    if (inherits(restored, "error")) {
+      restore_message(paste("The interview could not be restored:", restored$message))
+      showNotification(restore_message(), type = "error")
+      return()
+    }
+    values <- restored$input_values
+    component_ids <- grep("^product_components_[1-5]$", names(values), value = TRUE)
+    restored_component_selections(values[component_ids])
+    n_products(restored$n_products)
+    active_product(1L)
+    session_started_at(restored$started_at)
+    legacy_session(restored$legacy_session)
+    last_saved("")
+    restore_message(paste(c("Interview restored. Review the answers before continuing.", restored$notes), collapse = " "))
+    session$onFlushed(function() {
+      for (id in names(values)) update_restored_input(id, values[[id]], values)
+      # The catalogue can rerender after Q5 values arrive. Reapply selections with
+      # the restored catalogue, and retain pending selections until acknowledged.
+      session$onFlushed(function() {
+        for (id in component_ids) update_restored_input(id, values[[id]], values)
+        if (!is.null(values$expertise_primary)) update_restored_input("expertise_primary", values$expertise_primary, values)
+      }, once = TRUE)
+    }, once = TRUE)
+    showNotification("Interview restored from JSON.", type = "message")
+  })
+
+  output$restore_status <- renderUI({
+    message <- restore_message()
+    if (nzchar(message)) p(message, class = "help-block")
   })
 
   output$review_products <- renderUI({
@@ -667,11 +619,60 @@ server <- function(input, output, session) {
     cards <- lapply(data$products, function(product) {
       component_labels <- names(choices)[match(product$component_codes, unname(choices))]
       component_labels <- sub("^[A-Z] - ", "", component_labels)
+      response <- function(value) if (any(nonempty(value))) paste(value, collapse = "; ") else "Unanswered"
+      estimate <- function(value) {
+        number <- safe_number(value)
+        if (is.na(number)) "Unanswered" else as.character(number)
+      }
+      assessment_summaries <- lapply(product$outcome_assessments, function(assessment) {
+        sustained_control <- identical(assessment$outcome, "remission")
+        durability_rows <- if (sustained_control) assessment$conditional_sustained_control else assessment$conditional_failure
+        div(class = "review-outcome",
+            tags$dt(if (assessment$outcome == "eradication") "HIV eradication" else "ART-free viral control"),
+            tags$dd(paste0("Initial success out of 100 treated recipients — Aspirational: ",
+                          estimate(assessment$initial_success$aspirational), "; Realistic: ",
+                          estimate(assessment$initial_success$realistic))),
+            if (sustained_control) {
+              denominator <- sustained_control_denominator(assessment$initial_success$realistic)
+              tags$dd(if (identical(denominator$status, "required")) {
+                "Sustained-control denominator required: the Realistic initial-success estimate is unanswered."
+              } else if (identical(denominator$status, "invalid")) {
+                "Sustained-control denominator invalid: review the Realistic initial-success estimate."
+              } else if (identical(denominator$status, "undefined")) {
+                "Sustained-control percentages are undefined: the Realistic initial-success estimate is 0."
+              } else {
+                paste0("Sustained-control denominator: ", estimate(denominator$value),
+                       " initial responders under the Realistic initial-success scenario; both estimates use this population.")
+              })
+            },
+            lapply(durability_rows, function(row) {
+              tags$dd(paste0(if (sustained_control) "Sustained ART-free viral control at " else "Loss by ",
+                            row$followup_years, if (sustained_control) " year(s) — Aspirational (%): " else
+                              " year(s), out of 100 initial responders — Aspirational: ",
+                            estimate(row$aspirational), if (sustained_control) "; Realistic (%): " else "; Realistic: ",
+                            estimate(row$realistic)))
+            }))
+      })
+      historical <- product$historical_durability %||% list()
+      historical_summaries <- lapply(historical$outcome_assessments %||% list(), function(assessment) {
+        sustained_counts <- !is.null(assessment$conditional_sustained_control)
+        rows <- if (sustained_counts) assessment$conditional_sustained_control else assessment$conditional_failure
+        tagList(
+          tags$dt(paste0("Historical ART-free viral-control durability (source schema ",
+                        historical$source_schema_version %||% "unknown", ")")),
+          tags$dd("Original recorded counts out of 100 initial responders; retained for review under their historical definition."),
+          lapply(rows, function(row) {
+            tags$dd(paste0(if (sustained_counts) "Original sustained-control count at " else "Original cumulative-loss count by ",
+                          row$followup_years, " year(s) — Aspirational: ", estimate(row$aspirational),
+                          "; Realistic: ", estimate(row$realistic)))
+          })
+        )
+      })
       div(
         class = "review-product",
         h4(
           span(class = "product-id-badge", paste0("P", product$product_id)),
-          if (nonempty(product$short_label)) product$short_label else "Label missing"
+          paste0("Product ", product$product_id)
         ),
         tags$dl(
           tags$dt("Components"),
@@ -680,10 +681,32 @@ server <- function(input, output, session) {
           tags$dd(if (nonempty(product$outcome_label)) product$outcome_label else "Missing"),
           tags$dt("Availability"),
           tags$dd(if (nonempty(product$availability_label)) product$availability_label else "Missing"),
-          tags$dt("Setting"),
-          tags$dd(if (nonempty(product$setting_label)) product$setting_label else "Missing"),
-          tags$dt("Detailed"),
-          tags$dd(if (isTRUE(product$prioritized)) "Yes" else "No")
+          tags$dt("Delivery"),
+          tags$dd(collapse_values(vapply(as.character(product$delivery$minimum_setting),
+                                        choice_label, character(1), choices = MINIMUM_SETTING_CHOICES))),
+          tags$dt("Immediate post-administration monitoring"),
+          tags$dd(response(vapply(as.character(product$delivery$immediate_monitoring),
+                                  choice_label, character(1), choices = IMMEDIATE_MONITORING_CHOICES))),
+          tags$dt("Long-term monitoring"),
+          tags$dd(response(vapply(as.character(product$delivery$long_term_monitoring),
+                                  choice_label, character(1), choices = LONG_TERM_MONITORING_CHOICES))),
+          assessment_summaries,
+          historical_summaries,
+          if ("remission" %in% vapply(product$outcome_assessments, function(item) item$outcome, character(1))) {
+            tagList(tags$dt("Viral load threshold for ART-free viral control (copies/mL)"),
+                    tags$dd(response(product$viral_load_threshold)))
+          },
+          lapply(names(ELIGIBILITY_DOMAIN_LABELS), function(domain) {
+            tagList(tags$dt(ELIGIBILITY_DOMAIN_LABELS[[domain]]), tags$dd(response(product$eligibility[[domain]])))
+          }),
+          lapply(product$regimen$component_administrations, function(item) {
+            tagList(tags$dt(paste(item$component_code, item$component_name)),
+                    tags$dd(paste("Administrations / doses / cycles / rounds:", response(item$number))),
+                    tags$dd(paste("Timing / frequency / schedule:", response(item$administration_timing))))
+          }),
+          tags$dt("Treatment-related healthcare encounters"),
+          tags$dd(paste("Inpatient admissions:", response(product$regimen$inpatient_admissions))),
+          tags$dd(paste("Outpatient treatment visits:", response(product$regimen$outpatient_visits)))
         )
       )
     })
@@ -750,6 +773,10 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$add_product, {
+    if (active_product() < 3L) {
+      showNotification("Complete the core Products 1–3 before adding an optional product.", type = "message")
+      return()
+    }
     if (n_products() >= APP_CONFIG$maximum_product_count) {
       showNotification(
         paste0("The workspace supports up to ", APP_CONFIG$maximum_product_count, " products."),
@@ -758,15 +785,20 @@ server <- function(input, output, session) {
       return()
     }
     n_products(n_products() + 1L)
+    go_to_product(n_products())
   })
 
   observeEvent(input$remove_product, {
-    if (n_products() <= 1L) {
-      showNotification("At least one product must remain active.", type = "warning")
+    if (n_products() <= APP_CONFIG$minimum_product_target) {
+      showNotification("The core Products 1–3 must remain active.", type = "warning")
       return()
     }
     n_products(n_products() - 1L)
+    go_to_product(min(active_product(), n_products()))
   })
+
+  observeEvent(input$previous_product, go_to_product(active_product() - 1L))
+  observeEvent(input$next_product, go_to_product(active_product() + 1L))
 
   observeEvent(input$screen_share_mode, {
     session$sendCustomMessage("screenShareMode", isTRUE(input$screen_share_mode))
@@ -792,7 +824,7 @@ server <- function(input, output, session) {
     } else {
       last_saved(path)
       showNotification(
-        "Interview files saved to WashU Box as JSON and CSV, with a validation report.",
+        "Interview files saved to WashU Box as Excel, JSON, consolidated and normalized CSV, with a validation report.",
         type = "message"
       )
     }
@@ -809,6 +841,18 @@ server <- function(input, output, session) {
       silent = TRUE
     )
   })
+
+  output$download_excel <- downloadHandler(
+    filename = function() interview_workbook_filename(isolate(current_session())),
+    content = function(file) write_interview_workbook(isolate(current_session()), file),
+    contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  )
+
+  output$download_consolidated_csv <- downloadHandler(
+    filename = function() session_consolidated_filename(isolate(current_session())),
+    content = function(file) write_session_consolidated_csv(isolate(current_session()), file),
+    contentType = "text/csv"
+  )
 
   output$download_json <- downloadHandler(
     filename = function() {
@@ -845,13 +889,8 @@ server <- function(input, output, session) {
     back_components_profile = "profile",
     next_components_products = "products",
     back_products_components = "components",
-    back_conditions_products = "products",
-    next_conditions_effectiveness = "effectiveness",
-    back_effectiveness_conditions = "conditions",
-    next_effectiveness_monitoring = "monitoring",
-    back_monitoring_effectiveness = "effectiveness",
-    next_monitoring_review = "review",
-    back_review_monitoring = "monitoring"
+    next_products_review = "review",
+    back_review_products = "products"
   )
 
   for (button_id in names(navigation_targets)) {
@@ -859,24 +898,14 @@ server <- function(input, output, session) {
       id <- button_id
       target <- navigation_targets[[id]]
       observeEvent(input[[id]], {
-        updateNavbarPage(session, "main_nav", selected = target)
+        if (identical(target, "products")) {
+          go_to_product(active_product(), navigate = TRUE)
+        } else {
+          updateNavbarPage(session, "main_nav", selected = target)
+        }
       })
     })
   }
-
-  observeEvent(input$next_products_conditions, {
-    if (active_priority_count() > APP_CONFIG$maximum_prioritized_products) {
-      showNotification(
-        paste0(
-          "Select no more than ", APP_CONFIG$maximum_prioritized_products,
-          " products before continuing."
-        ),
-        type = "error"
-      )
-      return()
-    }
-    updateNavbarPage(session, "main_nav", selected = "conditions")
-  })
 }
 
 shinyApp(ui = ui, server = server)

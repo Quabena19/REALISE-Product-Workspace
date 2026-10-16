@@ -13,4 +13,9 @@ data/sessions/*
 !data/sessions/README.txt
 
 exports/
+outputs/
 *.zip
+
+# Local verification dependencies and generated evidence (not application runtime)
+.validation-library/
+.validation/

@@ -63,6 +63,13 @@ body {
   border-bottom: 1px solid var(--realise-border);
   box-shadow: 0 3px 12px rgba(20, 50, 74, 0.08);
   padding: 10px max(2%, 18px);
+  position: relative;
+  z-index: 900;
+}
+
+/* navbarPage places its header in a row. Pin that row so the ribbon can remain
+   visible beyond the short height of its own header wrapper. */
+.container-fluid > .row:has(> .workspace-strip) {
   position: sticky;
   top: 0;
   z-index: 900;
@@ -91,11 +98,13 @@ body {
   border: 1px solid #c6e4e2;
   border-radius: 8px;
   flex: 0 0 190px;
+  min-width: 0;
+  width: 190px;
   min-height: 52px;
   padding: 7px 10px;
 }
 
-.ribbon-product.priority {
+.ribbon-product.active {
   border-color: var(--realise-teal);
   box-shadow: inset 0 0 0 1px var(--realise-teal);
 }
@@ -106,6 +115,249 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+button.ribbon-product {
+  text-align: left;
+  white-space: normal;
+}
+
+button.ribbon-product:hover,
+button.ribbon-product:focus {
+  background: #d6edeb;
+  border-color: var(--realise-teal);
+}
+
+.current-product-indicator {
+  background: var(--realise-cyan);
+  border-left: 5px solid var(--realise-teal);
+  color: var(--realise-navy);
+  font-size: 1.2rem;
+  margin: 0 0 20px;
+  padding: 14px 18px;
+}
+
+.component-administration-row {
+  background: #f8fafb;
+  border: 1px solid var(--realise-border);
+  border-radius: 9px;
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.component-administration-row .shiny-text-output {
+  color: var(--realise-navy);
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.delivery-setting-descriptions {
+  background: #f8fafb;
+  border: 1px solid var(--realise-border);
+  border-radius: 9px;
+  line-height: 1.55;
+  margin: 0 0 18px;
+  padding: 14px 18px;
+}
+
+.delivery-setting-definition + .delivery-setting-definition {
+  border-top: 1px solid var(--realise-border);
+  margin-top: 20px;
+  padding-top: 20px;
+}
+
+.delivery-setting-definition h5 {
+  color: var(--realise-navy);
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.delivery-setting-definition p {
+  margin: 0;
+}
+
+.product-workspace .minimum-delivery-choices .shiny-options-group {
+  gap: 16px 28px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.product-workspace .minimum-delivery-choices .checkbox {
+  margin: 0;
+}
+
+.product-workspace .minimum-delivery-choices .checkbox label {
+  line-height: 1.5;
+}
+
+/* Products only: two typography increments of 2px each. The Working Terms and
+   candidate-component presentation retain their earlier, separate +10px rules. */
+.product-workspace {
+  font-size: calc(1rem + 4px);
+}
+
+.product-workspace .section-kicker {
+  font-size: calc(0.82rem + 4px);
+}
+
+.product-workspace .section-title {
+  font-size: calc(clamp(1.8rem, 3vw, 2.5rem) + 4px);
+}
+
+.product-workspace .section-lead {
+  font-size: calc(1.08rem + 4px);
+}
+
+.product-workspace .current-product-indicator {
+  font-size: calc(1.2rem + 4px);
+}
+
+.product-workspace .product-editor-header h3 {
+  font-size: calc(1.3rem + 4px);
+}
+
+.product-workspace h4 {
+  font-size: 22px;
+}
+
+.product-workspace h5 {
+  font-size: 18px;
+}
+
+.product-workspace .product-question-title {
+  border-bottom: 1px solid var(--realise-border);
+  color: var(--realise-navy);
+  font-weight: 700;
+  margin: 32px 0 14px;
+  padding-bottom: 10px;
+}
+
+.product-workspace .form-control,
+.product-workspace .selectize-input,
+.product-workspace .selectize-dropdown {
+  font-size: calc(1rem + 4px);
+}
+
+.product-workspace input.form-control,
+.product-workspace select.form-control,
+.product-workspace .selectize-input {
+  height: auto;
+  min-height: 44px;
+}
+
+.product-workspace .selectize-input > input {
+  font-size: inherit;
+}
+
+.product-workspace .btn {
+  font-size: 18px;
+}
+
+.product-workspace .product-id-badge,
+.product-workspace .definition-carryover-item dt {
+  font-size: calc(0.82rem + 4px);
+}
+
+.product-workspace .definition-carryover-heading span,
+.product-workspace .interval-labels {
+  font-size: calc(0.78rem + 4px);
+}
+
+.product-workspace .definition-carryover-item dd {
+  font-size: calc(0.98rem + 4px);
+}
+
+.product-workspace .validation-message {
+  font-size: calc(0.9rem + 4px);
+}
+
+/* Requested font steps are 2px: Section 1 and Q4–Q6 gain 8px,
+   Q9–Q11 gain 10px, and product questions gain another 4px (8px total). */
+.profile-workspace,
+.component-review-questions {
+  --font-increase: 8px;
+  font-size: calc(1rem + var(--font-increase));
+}
+
+.closing-questions {
+  --font-increase: 10px;
+  font-size: calc(1rem + var(--font-increase));
+}
+
+.product-workspace .product-editor {
+  --font-increase: 8px;
+  font-size: calc(1rem + var(--font-increase));
+}
+
+.profile-workspace .section-kicker {
+  font-size: calc(0.82rem + 8px);
+}
+
+.profile-workspace .section-title {
+  font-size: calc(clamp(1.8rem, 3vw, 2.5rem) + 8px);
+}
+
+.profile-workspace .section-lead {
+  font-size: calc(1.08rem + 8px);
+}
+
+:is(.profile-workspace, .component-review-questions) h3 {
+  font-size: calc(24px + var(--font-increase));
+}
+
+:is(.profile-workspace, .component-review-questions, .product-workspace .product-editor) h4 {
+  font-size: calc(18px + var(--font-increase));
+}
+
+.product-workspace .product-editor h5 {
+  font-size: calc(14px + var(--font-increase));
+}
+
+.profile-workspace .btn {
+  font-size: calc(14px + 8px);
+}
+
+:is(.profile-workspace, .component-review-questions, .closing-questions, .product-workspace .product-editor)
+  :is(.form-control, .selectize-input, .selectize-dropdown) {
+  font-size: inherit;
+}
+
+:is(.profile-workspace, .component-review-questions, .closing-questions, .product-workspace .product-editor)
+  :is(input.form-control, select.form-control, .selectize-input) {
+  height: auto;
+  min-height: 46px;
+}
+
+:is(.profile-workspace, .component-review-questions, .product-workspace .product-editor)
+  :is(.selectize-input, .selectize-dropdown) {
+  line-height: 1.4;
+}
+
+:is(.profile-workspace, .component-review-questions, .product-workspace .product-editor)
+  .selectize-input > input {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+:is(.profile-workspace, .component-review-questions, .closing-questions, .product-workspace .product-editor)
+  .shiny-input-container:not(.shiny-input-container-inline) {
+  max-width: 100%;
+  width: 100%;
+}
+
+.product-workspace .product-editor .definition-carryover-item dt {
+  font-size: calc(0.82rem + var(--font-increase));
+}
+
+.product-workspace .product-editor :is(.definition-carryover-heading span, .interval-labels) {
+  font-size: calc(0.78rem + var(--font-increase));
+}
+
+.product-workspace .product-editor .definition-carryover-item dd {
+  font-size: calc(0.98rem + var(--font-increase));
+}
+
+.product-workspace .product-editor .validation-message {
+  font-size: calc(0.9rem + var(--font-increase));
 }
 
 .ribbon-product strong {
@@ -308,6 +560,15 @@ body {
   line-height: 1.65;
 }
 
+.start-workspace {
+  font-size: calc(0.9rem + 10px);
+}
+
+.start-workspace .section-lead,
+.start-workspace .opening-script {
+  font-size: inherit;
+}
+
 .term-grid,
 .component-grid,
 .field-grid,
@@ -319,7 +580,7 @@ body {
 }
 
 .term-grid {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
   margin: 18px 0 24px;
 }
 
@@ -333,7 +594,8 @@ body {
 .term-card h4,
 .component-card h4 {
   color: var(--realise-navy);
-  font-size: 1rem;
+  /* Word comments: five local typography increments of 2px each. */
+  font-size: calc(1rem + 10px);
   font-weight: 700;
   margin: 0 0 6px;
 }
@@ -341,13 +603,13 @@ body {
 .term-card p,
 .component-card p {
   color: var(--realise-muted);
-  font-size: 0.9rem;
+  font-size: calc(0.9rem + 10px);
   line-height: 1.45;
   margin: 0;
 }
 
 .component-grid {
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   margin: 14px 0 22px;
 }
 
@@ -370,6 +632,7 @@ body {
   display: flex;
   flex: 0 0 38px;
   font-weight: 800;
+  font-size: calc(1rem + 10px);
   height: 38px;
   justify-content: center;
 }
@@ -759,6 +1022,10 @@ details.component-details summary {
 }
 
 @media (max-width: 760px) {
+  .product-workspace .minimum-delivery-choices .shiny-options-group {
+    grid-template-columns: 1fr;
+  }
+
   .workspace-strip-inner {
     align-items: stretch;
     flex-direction: column;
@@ -785,4 +1052,24 @@ details.component-details summary {
   .deep-dive-card .shiny-options-group {
     grid-template-columns: 1fr;
   }
+}
+.scenario-slider-input {
+  padding: 16px;
+  background: #f3f7fb;
+  border: 1px solid #d9e3ee;
+  border-radius: 10px;
+}
+.scenario-slider-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 12px 0; }
+.scenario-slider-number { display: inline; font-size: 32px; font-weight: 700; color: #173d66; }
+.scenario-slider-denominator { font-size: 18px; }
+.scenario-slider-control { width: 100%; cursor: pointer; accent-color: #245f96; }
+.scenario-slider-input.is-unanswered .scenario-slider-control { opacity: 0.55; }
+.scenario-slider-scale { display: flex; justify-content: space-between; font-size: 16px; }
+.scenario-slider-clear { margin-top: 10px; padding: 4px 10px; border: 1px solid #bacadb; border-radius: 5px; background: white; font-size: 16px; }
+.durability-timepoint { padding: 12px 0; border-top: 1px solid #d9e3ee; }
+.outcome-assessment .initial-success-question, .outcome-assessment .durability-question { margin-top: 24px; }
+.product-editor .outcome-assessment h5, .product-editor .remission-duration-question h5 { font-size: 25px; line-height: 1.4; }
+.regimen-encounters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 767px) {
+  .regimen-encounters { grid-template-columns: 1fr; }
 }

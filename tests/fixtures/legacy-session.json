@@ -1,0 +1,403 @@
+{
+  "metadata": {
+    "schema_version": "1.1.0",
+    "app_version": "0.3.0",
+    "session_code": "EXP-TEST-001",
+    "interview_date": "2026-09-16",
+    "facilitator_initials": "IK",
+    "session_started_at_utc": "2026-09-16T12:00:00Z",
+    "last_updated_at_utc": "2026-10-04T23:38:06Z",
+    "product_count": 3
+  },
+  "expert_profile": {
+    "expertise_areas": ["hiv_cure_basic_science", "clinical_translational"],
+    "primary_expertise_areas": "hiv_cure_basic_science",
+    "other_expertise": "",
+    "years_cure_related_experience": 12,
+    "countries_or_regions": "Sub-Saharan Africa; North America",
+    "component_expertise": ["bnab", "therapeutic_vaccines"],
+    "other_component_expertise": ""
+  },
+  "component_review": {
+    "missing_components_response": "yes",
+    "expert_added_components": [
+      {
+        "code": "K",
+        "component": "Legacy expert component",
+        "scope": "Original added component with code K",
+        "source": "expert_added"
+      }
+    ],
+    "component_refinements": []
+  },
+  "products": [
+    {
+      "product_id": 1,
+      "short_label": "Combination A",
+      "component_codes": ["A", "F"],
+      "outcome_code": "R",
+      "outcome_label": "ART-free viral remission",
+      "availability_code": "11-20",
+      "availability_label": "11 to 20 years",
+      "setting_code": "B",
+      "setting_label": "Both setting groups",
+      "prioritized": true,
+      "deep_dive": {
+        "conditions": {
+          "open": "",
+          "target_population": "",
+          "viral_suppression": "",
+          "preconditioning": "",
+          "comorbidities": "",
+          "infrastructure": ""
+        },
+        "outcome_definition": {
+          "assessment_point_value": 24,
+          "assessment_point_unit": "months",
+          "remission_success_type": "numeric",
+          "remission_success_duration_value": 24,
+          "remission_success_duration_unit": "months",
+          "remission_hiv_rna_threshold_text": "<50 copies/mL or below the assay limit of detection",
+          "eradication_observable_criterion": ""
+        },
+        "probability_estimates": [
+          {
+            "product_id": 1,
+            "outcome": "remission",
+            "p5_percent": 20,
+            "p50_percent": 50,
+            "p95_percent": 80,
+            "validation_status": "valid",
+            "validation_message": "Percentile order is coherent."
+          }
+        ],
+        "remission_duration_estimates": {
+          "p5": {
+            "type": "numeric",
+            "value": 12,
+            "unit": "months"
+          },
+          "p50": {
+            "type": "numeric",
+            "value": 3,
+            "unit": "years"
+          },
+          "p95": {
+            "type": "permanent",
+            "value": null,
+            "unit": "years"
+          }
+        },
+        "remission_duration_validation": {
+          "status": "valid",
+          "message": "Duration percentile order is coherent.",
+          "months": [12, 36, null]
+        },
+        "expected_rebound_pattern": "",
+        "assumptions_after_monitoring_stops": "",
+        "monitoring_domains": [],
+        "monitoring_other": "",
+        "monitoring_schedule": [
+          {
+            "period_key": "month_1",
+            "period_label": "First month",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_2_3",
+            "period_label": "Months 2 to 3",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_4_6",
+            "period_label": "Months 4 to 6",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_7_12",
+            "period_label": "Months 7 to 12",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "years_2_5",
+            "period_label": "Years 2 to 5",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "after_year_5",
+            "period_label": "After year 5 or lifelong",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          }
+        ]
+      }
+    },
+    {
+      "product_id": 2,
+      "short_label": "Gene strategy",
+      "component_codes": "G",
+      "outcome_code": "E",
+      "outcome_label": "Eradication",
+      "availability_code": ">20",
+      "availability_label": "More than 20 years",
+      "setting_code": "H",
+      "setting_label": "High-income setting",
+      "prioritized": true,
+      "deep_dive": {
+        "conditions": {
+          "open": "",
+          "target_population": "",
+          "viral_suppression": "",
+          "preconditioning": "",
+          "comorbidities": "",
+          "infrastructure": ""
+        },
+        "outcome_definition": {
+          "assessment_point_value": null,
+          "assessment_point_unit": "months",
+          "remission_success_type": "",
+          "remission_success_duration_value": null,
+          "remission_success_duration_unit": "months",
+          "remission_hiv_rna_threshold_text": "",
+          "eradication_observable_criterion": ""
+        },
+        "probability_estimates": [
+          {
+            "product_id": 2,
+            "outcome": "eradication",
+            "p5_percent": 5,
+            "p50_percent": 20,
+            "p95_percent": 45,
+            "validation_status": "valid",
+            "validation_message": "Percentile order is coherent."
+          }
+        ],
+        "remission_duration_estimates": {
+          "p5": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          },
+          "p50": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          },
+          "p95": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          }
+        },
+        "remission_duration_validation": {
+          "status": "missing",
+          "message": "No duration estimates entered.",
+          "months": [null, null, null]
+        },
+        "expected_rebound_pattern": "",
+        "assumptions_after_monitoring_stops": "",
+        "monitoring_domains": [],
+        "monitoring_other": "",
+        "monitoring_schedule": [
+          {
+            "period_key": "month_1",
+            "period_label": "First month",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_2_3",
+            "period_label": "Months 2 to 3",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_4_6",
+            "period_label": "Months 4 to 6",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_7_12",
+            "period_label": "Months 7 to 12",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "years_2_5",
+            "period_label": "Years 2 to 5",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "after_year_5",
+            "period_label": "After year 5 or lifelong",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          }
+        ]
+      }
+    },
+    {
+      "product_id": 3,
+      "short_label": "Immune combination",
+      "component_codes": ["F", "K"],
+      "outcome_code": "B",
+      "outcome_label": "Either outcome, depending on the recipient",
+      "availability_code": "11-20",
+      "availability_label": "11 to 20 years",
+      "setting_code": "B",
+      "setting_label": "Both setting groups",
+      "prioritized": true,
+      "deep_dive": {
+        "conditions": {
+          "open": "",
+          "target_population": "",
+          "viral_suppression": "",
+          "preconditioning": "",
+          "comorbidities": "",
+          "infrastructure": ""
+        },
+        "outcome_definition": {
+          "assessment_point_value": null,
+          "assessment_point_unit": "months",
+          "remission_success_type": "",
+          "remission_success_duration_value": null,
+          "remission_success_duration_unit": "months",
+          "remission_hiv_rna_threshold_text": "",
+          "eradication_observable_criterion": ""
+        },
+        "probability_estimates": [
+          {
+            "product_id": 3,
+            "outcome": "eradication",
+            "p5_percent": 2,
+            "p50_percent": 10,
+            "p95_percent": 30,
+            "validation_status": "valid",
+            "validation_message": "Percentile order is coherent."
+          },
+          {
+            "product_id": 3,
+            "outcome": "remission",
+            "p5_percent": 15,
+            "p50_percent": 45,
+            "p95_percent": 75,
+            "validation_status": "valid",
+            "validation_message": "Percentile order is coherent."
+          }
+        ],
+        "remission_duration_estimates": {
+          "p5": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          },
+          "p50": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          },
+          "p95": {
+            "type": "",
+            "value": null,
+            "unit": "months"
+          }
+        },
+        "remission_duration_validation": {
+          "status": "missing",
+          "message": "No duration estimates entered.",
+          "months": [null, null, null]
+        },
+        "expected_rebound_pattern": "",
+        "assumptions_after_monitoring_stops": "",
+        "monitoring_domains": [],
+        "monitoring_other": "",
+        "monitoring_schedule": [
+          {
+            "period_key": "month_1",
+            "period_label": "First month",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_2_3",
+            "period_label": "Months 2 to 3",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_4_6",
+            "period_label": "Months 4 to 6",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "months_7_12",
+            "period_label": "Months 7 to 12",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "years_2_5",
+            "period_label": "Years 2 to 5",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          },
+          {
+            "period_key": "after_year_5",
+            "period_label": "After year 5 or lifelong",
+            "monitoring_tests": "",
+            "frequency": "",
+            "care_setting": "",
+            "triggers_or_stopping_rule": ""
+          }
+        ]
+      }
+    }
+  ],
+  "closing": {
+    "most_uncertain_or_changeable_judgments": "",
+    "missing_characteristics_or_model_inputs": "",
+    "additional_comments_or_revisions": ""
+  }
+}

@@ -1,0 +1,914 @@
+{
+  "metadata": {
+    "schema_version": "2.0.0",
+    "app_version": "0.3.0",
+    "instrument_revision": "Initial success and conditional durability revision (2026-10-07)",
+    "session_code": "EXP-TEST-001",
+    "interview_date": "2026-10-04",
+    "facilitator_initials": "IK",
+    "session_started_at_utc": "2026-10-04T12:00:00Z",
+    "last_updated_at_utc": "2026-10-08T02:51:39Z",
+    "product_count": 5,
+    "durability_time_origin": "initial_outcome_confirmation",
+    "durability_time_origin_status": "provisional"
+  },
+  "opening": {
+    "financial_interests": "has",
+    "financial_interests_details": "Declared consultancy relevant to a candidate component"
+  },
+  "expert_profile": {
+    "expertise_areas": ["hiv_cure_basic_science", "hiv_cure_clinical_trialist", "other"],
+    "primary_expertise_areas": ["hiv_cure_basic_science", "hiv_cure_clinical_trialist"],
+    "other_expertise": "Other relevant expertise specification",
+    "years_cure_related_experience": 12,
+    "countries_or_regions": "Sub-Saharan Africa; North America"
+  },
+  "component_review": {
+    "missing_components_response": "yes",
+    "expert_added_components": [
+      {
+        "code": "L",
+        "component": "Expert-added component",
+        "scope": "Brief scientific description supplied by the expert",
+        "source": "expert_added"
+      }
+    ],
+    "component_refinements": [
+      {
+        "component": "A",
+        "recommendation": "Expert-proposed refinement preserved separately"
+      }
+    ]
+  },
+  "component_catalogue": [
+    {
+      "code": "A",
+      "component": "Broadly neutralizing antibodies (bNAbs)",
+      "scope": "Direct exogenous administration, such as infusion or injection",
+      "source": "standard"
+    },
+    {
+      "code": "B",
+      "component": "Vectored Immunotherapy",
+      "scope": "Gene or vector-based delivery of broadly neutralizing antibodies (bNAbs).",
+      "source": "standard"
+    },
+    {
+      "code": "C",
+      "component": "Chimeric antigen receptor (CAR) T-cell therapy",
+      "scope": "Engineered autologous or allogeneic immune-cell approach",
+      "source": "standard"
+    },
+    {
+      "code": "D",
+      "component": "Latency-reversing agents (LRA)",
+      "scope": "Approaches intended to induce expression from latent HIV reservoirs",
+      "source": "standard"
+    },
+    {
+      "code": "E",
+      "component": "Reservoir-silencing approaches",
+      "scope": "Block-and-lock or related durable silencing approaches",
+      "source": "standard"
+    },
+    {
+      "code": "F",
+      "component": "Therapeutic vaccines",
+      "scope": "Vaccines intended to induce or strengthen therapeutic immune control",
+      "source": "standard"
+    },
+    {
+      "code": "G",
+      "component": "CRISPR-associated gene therapy",
+      "scope": "Gene-editing approaches intended to remove, disable, or protect against HIV",
+      "source": "standard"
+    },
+    {
+      "code": "H",
+      "component": "Autologous stem-cell or T-cell modification targeting CCR5",
+      "scope": "Ex vivo modification intended to create HIV-resistant cells",
+      "source": "standard"
+    },
+    {
+      "code": "I",
+      "component": "Targeted Activator of Cell Kill",
+      "scope": "TACK approach",
+      "source": "standard"
+    },
+    {
+      "code": "J",
+      "component": "Immune modulators or stimulators",
+      "scope": "Other approaches intended to enhance immune control or clearance",
+      "source": "standard"
+    },
+    {
+      "code": "L",
+      "component": "Expert-added component",
+      "scope": "Brief scientific description supplied by the expert",
+      "source": "expert_added"
+    }
+  ],
+  "products": [
+    {
+      "product_id": 1,
+      "component_codes": ["A", "F"],
+      "outcome_code": "R",
+      "outcome_label": "ART-free viral remission",
+      "estimate_both": false,
+      "availability_code": "11-20",
+      "availability_label": "11–20 years",
+      "delivery": {
+        "minimum_setting": ["referral", "hospital"],
+        "immediate_monitoring": ["overnight", "other"],
+        "immediate_monitoring_other": "Immediate observation for product 1",
+        "long_term_monitoring": ["enhanced", "other"],
+        "long_term_monitoring_other": "Long-term follow-up for product 1"
+      },
+      "eligibility": {
+        "age": "Qualified age judgment for product 1",
+        "viral_suppression": "Qualified viral_suppression judgment for product 1",
+        "cd4": "Qualified cd4 judgment for product 1",
+        "early_treatment": "Qualified early_treatment judgment for product 1",
+        "pregnancy": "Qualified pregnancy judgment for product 1"
+      },
+      "remission_duration_category": "gt_1_3_years",
+      "regimen": {
+        "duration_value": "Approximately 3 with a possible extension",
+        "duration_unit": "months",
+        "component_administrations": [
+          {
+            "component_code": "A",
+            "component_name": "Broadly neutralizing antibodies (bNAbs)",
+            "number": "11 cycles",
+            "administration_timing": "Every 2 weeks for 6 weeks"
+          },
+          {
+            "component_code": "F",
+            "component_name": "Therapeutic vaccines",
+            "number": "12 cycles",
+            "administration_timing": "Every 3 weeks for 6 weeks"
+          }
+        ],
+        "inpatient_admissions": "1 planned; another if clinically required",
+        "inpatient_days": "2 to 3",
+        "outpatient_visits": "4 plus visits as needed"
+      },
+      "outcome_assessments": [
+        {
+          "outcome": "remission",
+          "initial_success": {
+            "aspirational": 81,
+            "realistic": 41
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 2,
+              "realistic": 12
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 3,
+              "realistic": 13
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 6,
+              "realistic": 16
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 11,
+              "realistic": 21
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [81, 41]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [2, 12, 3, 13, 6, 16, 11, 21]
+            }
+          }
+        }
+      ],
+      "input_state": {
+        "p1_initial_eradication_aspirational": 81,
+        "p1_initial_eradication_realistic": 41,
+        "p1_failure_eradication_1_aspirational": 2,
+        "p1_failure_eradication_1_realistic": 12,
+        "p1_failure_eradication_2_aspirational": 3,
+        "p1_failure_eradication_2_realistic": 13,
+        "p1_failure_eradication_5_aspirational": 6,
+        "p1_failure_eradication_5_realistic": 16,
+        "p1_failure_eradication_10_aspirational": 11,
+        "p1_failure_eradication_10_realistic": 21,
+        "p1_initial_remission_aspirational": 81,
+        "p1_initial_remission_realistic": 41,
+        "p1_failure_remission_1_aspirational": 2,
+        "p1_failure_remission_1_realistic": 12,
+        "p1_failure_remission_2_aspirational": 3,
+        "p1_failure_remission_2_realistic": 13,
+        "p1_failure_remission_5_aspirational": 6,
+        "p1_failure_remission_5_realistic": 16,
+        "p1_failure_remission_10_aspirational": 11,
+        "p1_failure_remission_10_realistic": 21,
+        "p1_administrations_A": "11 cycles",
+        "p1_administrations_B": "",
+        "p1_administrations_C": "",
+        "p1_administrations_D": "",
+        "p1_administrations_E": "",
+        "p1_administrations_F": "12 cycles",
+        "p1_administrations_G": "",
+        "p1_administrations_H": "",
+        "p1_administrations_I": "",
+        "p1_administrations_J": "",
+        "p1_administrations_K": "",
+        "p1_administrations_L": "",
+        "p1_administrations_M": "",
+        "p1_administrations_N": "",
+        "p1_administration_timing_A": "Every 2 weeks for 6 weeks",
+        "p1_administration_timing_B": "",
+        "p1_administration_timing_C": "",
+        "p1_administration_timing_D": "",
+        "p1_administration_timing_E": "",
+        "p1_administration_timing_F": "Every 3 weeks for 6 weeks",
+        "p1_administration_timing_G": "",
+        "p1_administration_timing_H": "",
+        "p1_administration_timing_I": "",
+        "p1_administration_timing_J": "",
+        "p1_administration_timing_K": "",
+        "p1_administration_timing_L": "",
+        "p1_administration_timing_M": "",
+        "p1_administration_timing_N": "",
+        "p1_remission_duration_category": "gt_1_3_years"
+      }
+    },
+    {
+      "product_id": 2,
+      "component_codes": ["G", "L"],
+      "outcome_code": "E",
+      "outcome_label": "Eradication of HIV",
+      "estimate_both": false,
+      "availability_code": "11-20",
+      "availability_label": "11–20 years",
+      "delivery": {
+        "minimum_setting": ["hospital"],
+        "immediate_monitoring": ["other"],
+        "immediate_monitoring_other": "Immediate observation for product 2",
+        "long_term_monitoring": ["other"],
+        "long_term_monitoring_other": "Long-term follow-up for product 2"
+      },
+      "eligibility": {
+        "age": "Qualified age judgment for product 2",
+        "viral_suppression": "Qualified viral_suppression judgment for product 2",
+        "cd4": "Qualified cd4 judgment for product 2",
+        "early_treatment": "Qualified early_treatment judgment for product 2",
+        "pregnancy": "Qualified pregnancy judgment for product 2"
+      },
+      "remission_duration_category": "",
+      "regimen": {
+        "duration_value": "Approximately 6 with a possible extension",
+        "duration_unit": "months",
+        "component_administrations": [
+          {
+            "component_code": "G",
+            "component_name": "CRISPR-associated gene therapy",
+            "number": "21 cycles",
+            "administration_timing": "Every 3 weeks for 6 weeks"
+          },
+          {
+            "component_code": "L",
+            "component_name": "Expert-added component",
+            "number": "22 cycles",
+            "administration_timing": "Every 4 weeks for 6 weeks"
+          }
+        ],
+        "inpatient_admissions": "2 planned; another if clinically required",
+        "inpatient_days": "4 to 6",
+        "outpatient_visits": "8 plus visits as needed"
+      },
+      "outcome_assessments": [
+        {
+          "outcome": "eradication",
+          "initial_success": {
+            "aspirational": 82,
+            "realistic": 42
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 3,
+              "realistic": 13
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 4,
+              "realistic": 14
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 7,
+              "realistic": 17
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 12,
+              "realistic": 22
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [82, 42]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [3, 13, 4, 14, 7, 17, 12, 22]
+            }
+          }
+        }
+      ],
+      "input_state": {
+        "p2_initial_eradication_aspirational": 82,
+        "p2_initial_eradication_realistic": 42,
+        "p2_failure_eradication_1_aspirational": 3,
+        "p2_failure_eradication_1_realistic": 13,
+        "p2_failure_eradication_2_aspirational": 4,
+        "p2_failure_eradication_2_realistic": 14,
+        "p2_failure_eradication_5_aspirational": 7,
+        "p2_failure_eradication_5_realistic": 17,
+        "p2_failure_eradication_10_aspirational": 12,
+        "p2_failure_eradication_10_realistic": 22,
+        "p2_initial_remission_aspirational": 82,
+        "p2_initial_remission_realistic": 42,
+        "p2_failure_remission_1_aspirational": 3,
+        "p2_failure_remission_1_realistic": 13,
+        "p2_failure_remission_2_aspirational": 4,
+        "p2_failure_remission_2_realistic": 14,
+        "p2_failure_remission_5_aspirational": 7,
+        "p2_failure_remission_5_realistic": 17,
+        "p2_failure_remission_10_aspirational": 12,
+        "p2_failure_remission_10_realistic": 22,
+        "p2_administrations_A": "",
+        "p2_administrations_B": "",
+        "p2_administrations_C": "",
+        "p2_administrations_D": "",
+        "p2_administrations_E": "",
+        "p2_administrations_F": "",
+        "p2_administrations_G": "21 cycles",
+        "p2_administrations_H": "",
+        "p2_administrations_I": "",
+        "p2_administrations_J": "",
+        "p2_administrations_K": "",
+        "p2_administrations_L": "22 cycles",
+        "p2_administrations_M": "",
+        "p2_administrations_N": "",
+        "p2_administration_timing_A": "",
+        "p2_administration_timing_B": "",
+        "p2_administration_timing_C": "",
+        "p2_administration_timing_D": "",
+        "p2_administration_timing_E": "",
+        "p2_administration_timing_F": "",
+        "p2_administration_timing_G": "Every 3 weeks for 6 weeks",
+        "p2_administration_timing_H": "",
+        "p2_administration_timing_I": "",
+        "p2_administration_timing_J": "",
+        "p2_administration_timing_K": "",
+        "p2_administration_timing_L": "Every 4 weeks for 6 weeks",
+        "p2_administration_timing_M": "",
+        "p2_administration_timing_N": "",
+        "p2_remission_duration_category": "gt_1_3_years"
+      }
+    },
+    {
+      "product_id": 3,
+      "component_codes": ["F", "J"],
+      "outcome_code": "R",
+      "outcome_label": "ART-free viral remission",
+      "estimate_both": true,
+      "availability_code": "11-20",
+      "availability_label": "11–20 years",
+      "delivery": {
+        "minimum_setting": ["hospital"],
+        "immediate_monitoring": ["other"],
+        "immediate_monitoring_other": "Immediate observation for product 3",
+        "long_term_monitoring": ["other"],
+        "long_term_monitoring_other": "Long-term follow-up for product 3"
+      },
+      "eligibility": {
+        "age": "Qualified age judgment for product 3",
+        "viral_suppression": "Qualified viral_suppression judgment for product 3",
+        "cd4": "Qualified cd4 judgment for product 3",
+        "early_treatment": "Qualified early_treatment judgment for product 3",
+        "pregnancy": "Qualified pregnancy judgment for product 3"
+      },
+      "remission_duration_category": "unable",
+      "regimen": {
+        "duration_value": "Approximately 9 with a possible extension",
+        "duration_unit": "months",
+        "component_administrations": [
+          {
+            "component_code": "F",
+            "component_name": "Therapeutic vaccines",
+            "number": "31 cycles",
+            "administration_timing": "Every 4 weeks for 6 weeks"
+          },
+          {
+            "component_code": "J",
+            "component_name": "Immune modulators or stimulators",
+            "number": "32 cycles",
+            "administration_timing": "Every 5 weeks for 6 weeks"
+          }
+        ],
+        "inpatient_admissions": "3 planned; another if clinically required",
+        "inpatient_days": "6 to 9",
+        "outpatient_visits": "12 plus visits as needed"
+      },
+      "outcome_assessments": [
+        {
+          "outcome": "eradication",
+          "initial_success": {
+            "aspirational": 83,
+            "realistic": 43
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 4,
+              "realistic": 14
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 5,
+              "realistic": 15
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 8,
+              "realistic": 18
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 13,
+              "realistic": 23
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [83, 43]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [4, 14, 5, 15, 8, 18, 13, 23]
+            }
+          }
+        },
+        {
+          "outcome": "remission",
+          "initial_success": {
+            "aspirational": 83,
+            "realistic": 43
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 4,
+              "realistic": 14
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 5,
+              "realistic": 15
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 8,
+              "realistic": 18
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 13,
+              "realistic": 23
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [83, 43]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [4, 14, 5, 15, 8, 18, 13, 23]
+            }
+          }
+        }
+      ],
+      "input_state": {
+        "p3_initial_eradication_aspirational": 83,
+        "p3_initial_eradication_realistic": 43,
+        "p3_failure_eradication_1_aspirational": 4,
+        "p3_failure_eradication_1_realistic": 14,
+        "p3_failure_eradication_2_aspirational": 5,
+        "p3_failure_eradication_2_realistic": 15,
+        "p3_failure_eradication_5_aspirational": 8,
+        "p3_failure_eradication_5_realistic": 18,
+        "p3_failure_eradication_10_aspirational": 13,
+        "p3_failure_eradication_10_realistic": 23,
+        "p3_initial_remission_aspirational": 83,
+        "p3_initial_remission_realistic": 43,
+        "p3_failure_remission_1_aspirational": 4,
+        "p3_failure_remission_1_realistic": 14,
+        "p3_failure_remission_2_aspirational": 5,
+        "p3_failure_remission_2_realistic": 15,
+        "p3_failure_remission_5_aspirational": 8,
+        "p3_failure_remission_5_realistic": 18,
+        "p3_failure_remission_10_aspirational": 13,
+        "p3_failure_remission_10_realistic": 23,
+        "p3_administrations_A": "",
+        "p3_administrations_B": "",
+        "p3_administrations_C": "",
+        "p3_administrations_D": "",
+        "p3_administrations_E": "",
+        "p3_administrations_F": "31 cycles",
+        "p3_administrations_G": "",
+        "p3_administrations_H": "",
+        "p3_administrations_I": "",
+        "p3_administrations_J": "32 cycles",
+        "p3_administrations_K": "",
+        "p3_administrations_L": "",
+        "p3_administrations_M": "",
+        "p3_administrations_N": "",
+        "p3_administration_timing_A": "",
+        "p3_administration_timing_B": "",
+        "p3_administration_timing_C": "",
+        "p3_administration_timing_D": "",
+        "p3_administration_timing_E": "",
+        "p3_administration_timing_F": "Every 4 weeks for 6 weeks",
+        "p3_administration_timing_G": "",
+        "p3_administration_timing_H": "",
+        "p3_administration_timing_I": "",
+        "p3_administration_timing_J": "Every 5 weeks for 6 weeks",
+        "p3_administration_timing_K": "",
+        "p3_administration_timing_L": "",
+        "p3_administration_timing_M": "",
+        "p3_administration_timing_N": "",
+        "p3_remission_duration_category": "unable"
+      }
+    },
+    {
+      "product_id": 4,
+      "component_codes": ["B", "C"],
+      "outcome_code": "R",
+      "outcome_label": "ART-free viral remission",
+      "estimate_both": false,
+      "availability_code": "11-20",
+      "availability_label": "11–20 years",
+      "delivery": {
+        "minimum_setting": ["hospital"],
+        "immediate_monitoring": ["other"],
+        "immediate_monitoring_other": "Immediate observation for product 4",
+        "long_term_monitoring": ["other"],
+        "long_term_monitoring_other": "Long-term follow-up for product 4"
+      },
+      "eligibility": {
+        "age": "Qualified age judgment for product 4",
+        "viral_suppression": "Qualified viral_suppression judgment for product 4",
+        "cd4": "Qualified cd4 judgment for product 4",
+        "early_treatment": "Qualified early_treatment judgment for product 4",
+        "pregnancy": "Qualified pregnancy judgment for product 4"
+      },
+      "remission_duration_category": "gt_1_3_years",
+      "regimen": {
+        "duration_value": "Approximately 12 with a possible extension",
+        "duration_unit": "months",
+        "component_administrations": [
+          {
+            "component_code": "B",
+            "component_name": "Vectored Immunotherapy",
+            "number": "41 cycles",
+            "administration_timing": "Every 5 weeks for 6 weeks"
+          },
+          {
+            "component_code": "C",
+            "component_name": "Chimeric antigen receptor (CAR) T-cell therapy",
+            "number": "42 cycles",
+            "administration_timing": "Every 6 weeks for 6 weeks"
+          }
+        ],
+        "inpatient_admissions": "4 planned; another if clinically required",
+        "inpatient_days": "8 to 12",
+        "outpatient_visits": "16 plus visits as needed"
+      },
+      "outcome_assessments": [
+        {
+          "outcome": "remission",
+          "initial_success": {
+            "aspirational": 84,
+            "realistic": 44
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 5,
+              "realistic": 15
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 6,
+              "realistic": 16
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 9,
+              "realistic": 19
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 14,
+              "realistic": 24
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [84, 44]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [5, 15, 6, 16, 9, 19, 14, 24]
+            }
+          }
+        }
+      ],
+      "input_state": {
+        "p4_initial_eradication_aspirational": 84,
+        "p4_initial_eradication_realistic": 44,
+        "p4_failure_eradication_1_aspirational": 5,
+        "p4_failure_eradication_1_realistic": 15,
+        "p4_failure_eradication_2_aspirational": 6,
+        "p4_failure_eradication_2_realistic": 16,
+        "p4_failure_eradication_5_aspirational": 9,
+        "p4_failure_eradication_5_realistic": 19,
+        "p4_failure_eradication_10_aspirational": 14,
+        "p4_failure_eradication_10_realistic": 24,
+        "p4_initial_remission_aspirational": 84,
+        "p4_initial_remission_realistic": 44,
+        "p4_failure_remission_1_aspirational": 5,
+        "p4_failure_remission_1_realistic": 15,
+        "p4_failure_remission_2_aspirational": 6,
+        "p4_failure_remission_2_realistic": 16,
+        "p4_failure_remission_5_aspirational": 9,
+        "p4_failure_remission_5_realistic": 19,
+        "p4_failure_remission_10_aspirational": 14,
+        "p4_failure_remission_10_realistic": 24,
+        "p4_administrations_A": "",
+        "p4_administrations_B": "41 cycles",
+        "p4_administrations_C": "42 cycles",
+        "p4_administrations_D": "",
+        "p4_administrations_E": "",
+        "p4_administrations_F": "",
+        "p4_administrations_G": "",
+        "p4_administrations_H": "",
+        "p4_administrations_I": "",
+        "p4_administrations_J": "",
+        "p4_administrations_K": "",
+        "p4_administrations_L": "",
+        "p4_administrations_M": "",
+        "p4_administrations_N": "",
+        "p4_administration_timing_A": "",
+        "p4_administration_timing_B": "Every 5 weeks for 6 weeks",
+        "p4_administration_timing_C": "Every 6 weeks for 6 weeks",
+        "p4_administration_timing_D": "",
+        "p4_administration_timing_E": "",
+        "p4_administration_timing_F": "",
+        "p4_administration_timing_G": "",
+        "p4_administration_timing_H": "",
+        "p4_administration_timing_I": "",
+        "p4_administration_timing_J": "",
+        "p4_administration_timing_K": "",
+        "p4_administration_timing_L": "",
+        "p4_administration_timing_M": "",
+        "p4_administration_timing_N": "",
+        "p4_remission_duration_category": "gt_1_3_years"
+      }
+    },
+    {
+      "product_id": 5,
+      "component_codes": ["D", "E", "H", "I"],
+      "outcome_code": "R",
+      "outcome_label": "ART-free viral remission",
+      "estimate_both": false,
+      "availability_code": "11-20",
+      "availability_label": "11–20 years",
+      "delivery": {
+        "minimum_setting": ["hospital"],
+        "immediate_monitoring": ["other"],
+        "immediate_monitoring_other": "Immediate observation for product 5",
+        "long_term_monitoring": ["other"],
+        "long_term_monitoring_other": "Long-term follow-up for product 5"
+      },
+      "eligibility": {
+        "age": "Qualified age judgment for product 5",
+        "viral_suppression": "Qualified viral_suppression judgment for product 5",
+        "cd4": "Qualified cd4 judgment for product 5",
+        "early_treatment": "Qualified early_treatment judgment for product 5",
+        "pregnancy": "Qualified pregnancy judgment for product 5"
+      },
+      "remission_duration_category": "gt_1_3_years",
+      "regimen": {
+        "duration_value": "Approximately 15 with a possible extension",
+        "duration_unit": "months",
+        "component_administrations": [
+          {
+            "component_code": "D",
+            "component_name": "Latency-reversing agents (LRA)",
+            "number": "51 cycles",
+            "administration_timing": "Every 6 weeks for 6 weeks"
+          },
+          {
+            "component_code": "E",
+            "component_name": "Reservoir-silencing approaches",
+            "number": "52 cycles",
+            "administration_timing": "Every 7 weeks for 6 weeks"
+          },
+          {
+            "component_code": "H",
+            "component_name": "Autologous stem-cell or T-cell modification targeting CCR5",
+            "number": "53 cycles",
+            "administration_timing": "Every 8 weeks for 6 weeks"
+          },
+          {
+            "component_code": "I",
+            "component_name": "Targeted Activator of Cell Kill",
+            "number": "54 cycles",
+            "administration_timing": "Every 9 weeks for 6 weeks"
+          }
+        ],
+        "inpatient_admissions": "5 planned; another if clinically required",
+        "inpatient_days": "10 to 15",
+        "outpatient_visits": "20 plus visits as needed"
+      },
+      "outcome_assessments": [
+        {
+          "outcome": "remission",
+          "initial_success": {
+            "aspirational": 85,
+            "realistic": 45
+          },
+          "conditional_failure": [
+            {
+              "followup_years": 1,
+              "aspirational": 6,
+              "realistic": 16
+            },
+            {
+              "followup_years": 2,
+              "aspirational": 7,
+              "realistic": 17
+            },
+            {
+              "followup_years": 5,
+              "aspirational": 10,
+              "realistic": 20
+            },
+            {
+              "followup_years": 10,
+              "aspirational": 15,
+              "realistic": 25
+            }
+          ],
+          "validation": {
+            "status": "valid",
+            "message": "Initial success and conditional durability responses are coherent.",
+            "errors": [],
+            "warnings": null,
+            "initial": {
+              "status": "valid",
+              "message": "Initial-success estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [85, 45]
+            },
+            "failure": {
+              "status": "valid",
+              "message": "Conditional cumulative-failure estimates are coherent.",
+              "errors": [],
+              "warnings": [],
+              "values": [6, 16, 7, 17, 10, 20, 15, 25]
+            }
+          }
+        }
+      ],
+      "input_state": {
+        "p5_initial_eradication_aspirational": 85,
+        "p5_initial_eradication_realistic": 45,
+        "p5_failure_eradication_1_aspirational": 6,
+        "p5_failure_eradication_1_realistic": 16,
+        "p5_failure_eradication_2_aspirational": 7,
+        "p5_failure_eradication_2_realistic": 17,
+        "p5_failure_eradication_5_aspirational": 10,
+        "p5_failure_eradication_5_realistic": 20,
+        "p5_failure_eradication_10_aspirational": 15,
+        "p5_failure_eradication_10_realistic": 25,
+        "p5_initial_remission_aspirational": 85,
+        "p5_initial_remission_realistic": 45,
+        "p5_failure_remission_1_aspirational": 6,
+        "p5_failure_remission_1_realistic": 16,
+        "p5_failure_remission_2_aspirational": 7,
+        "p5_failure_remission_2_realistic": 17,
+        "p5_failure_remission_5_aspirational": 10,
+        "p5_failure_remission_5_realistic": 20,
+        "p5_failure_remission_10_aspirational": 15,
+        "p5_failure_remission_10_realistic": 25,
+        "p5_administrations_A": "",
+        "p5_administrations_B": "",
+        "p5_administrations_C": "",
+        "p5_administrations_D": "51 cycles",
+        "p5_administrations_E": "52 cycles",
+        "p5_administrations_F": "",
+        "p5_administrations_G": "",
+        "p5_administrations_H": "53 cycles",
+        "p5_administrations_I": "54 cycles",
+        "p5_administrations_J": "",
+        "p5_administrations_K": "",
+        "p5_administrations_L": "",
+        "p5_administrations_M": "",
+        "p5_administrations_N": "",
+        "p5_administration_timing_A": "",
+        "p5_administration_timing_B": "",
+        "p5_administration_timing_C": "",
+        "p5_administration_timing_D": "Every 6 weeks for 6 weeks",
+        "p5_administration_timing_E": "Every 7 weeks for 6 weeks",
+        "p5_administration_timing_F": "",
+        "p5_administration_timing_G": "",
+        "p5_administration_timing_H": "Every 8 weeks for 6 weeks",
+        "p5_administration_timing_I": "Every 9 weeks for 6 weeks",
+        "p5_administration_timing_J": "",
+        "p5_administration_timing_K": "",
+        "p5_administration_timing_L": "",
+        "p5_administration_timing_M": "",
+        "p5_administration_timing_N": "",
+        "p5_remission_duration_category": "gt_1_3_years"
+      }
+    }
+  ],
+  "closing": {
+    "most_uncertain_or_changeable_judgments": "The delivery judgment may change with new evidence.\nThe efficacy judgment is uncertain.",
+    "missing_characteristics_or_model_inputs": "An important assumption supplied by the expert.",
+    "additional_comments_or_revisions": "Independent product assessments were verified before closing."
+  }
+}

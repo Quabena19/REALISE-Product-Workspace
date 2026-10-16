@@ -126,7 +126,45 @@ write_validation_report <- function(validation, path) {
   invisible(path)
 }
 
+interview_export_validation <- function(data, config = APP_CONFIG) {
+  if (identical(data$metadata$schema_version, config$schema_version)) {
+    return(tryCatch(validate_session_data(data, config), error = function(error) list(
+      status = "not_evaluated", errors = character(0),
+      warnings = "Validation could not be fully evaluated for this incomplete saved record; recorded responses are included.",
+      error_count = 0L, warning_count = 1L)))
+  }
+  errors <- warnings <- character(0)
+  collect <- function(validation, context) {
+    if (is.null(validation) || !length(validation)) return(invisible(NULL))
+    recorded_errors <- as.character(unlist(validation$errors, use.names = FALSE))
+    recorded_warnings <- as.character(unlist(validation$warnings, use.names = FALSE))
+    if (!length(recorded_errors) && identical(validation$status %||% validation$validation_status, "invalid"))
+      recorded_errors <- as.character(unlist(validation$message %||% validation$validation_message, use.names = FALSE))
+    if (!length(recorded_warnings) && identical(validation$status %||% validation$validation_status, "warnings"))
+      recorded_warnings <- as.character(unlist(validation$message %||% validation$validation_message, use.names = FALSE))
+    if (length(recorded_errors)) errors <<- c(errors, paste0(context, ": ", recorded_errors))
+    if (length(recorded_warnings)) warnings <<- c(warnings, paste0(context, ": ", recorded_warnings))
+    invisible(NULL)
+  }
+  collect(data$validation, "Recorded interview")
+  for (product in data$products %||% list()) {
+    context <- paste0("Product ", product$product_id)
+    collect(product$validation, context)
+    for (assessment in product$outcome_assessments %||% list()) collect(assessment$validation,
+      paste(context, assessment$outcome, "original measurement"))
+    deep <- product$deep_dive %||% list()
+    for (assessment in deep$probability_estimates %||% list()) collect(assessment,
+      paste(context, assessment$outcome, "original probability percentiles"))
+    collect(deep$remission_duration_validation, paste(context, "original remission duration"))
+  }
+  errors <- unique(errors)
+  warnings <- unique(warnings)
+  list(status = if (length(errors)) "errors" else if (length(warnings)) "warnings" else "recorded",
+    errors = errors, warnings = warnings, error_count = length(errors), warning_count = length(warnings))
+}
+
 save_session_bundle <- function(data, root_directory, config = APP_CONFIG) {
+  workbook_data <- data
   session_stem <- safe_file_stem(data$metadata$session_code)
   time_stem <- format(Sys.time(), "%Y%m%d_%H%M%S", tz = "UTC")
   directory_stem <- paste0(session_stem, "_", time_stem)
@@ -153,14 +191,18 @@ save_session_bundle <- function(data, root_directory, config = APP_CONFIG) {
     }
   }, add = TRUE)
 
+  write_interview_workbook(workbook_data, file.path(session_directory, interview_workbook_filename(workbook_data)))
+  write_session_consolidated_csv(workbook_data, file.path(session_directory, session_consolidated_filename(workbook_data)))
   write_session_json(data, file.path(session_directory, "session.json"))
   write_session_tables(data, session_directory)
   write_validation_report(
-    validate_session_data(data, config),
+    interview_export_validation(data, config),
     file.path(session_directory, "validation_report.txt")
   )
 
   expected_files <- c(
+    interview_workbook_filename(workbook_data),
+    session_consolidated_filename(workbook_data),
     "session.json",
     paste0(names(session_to_tables(data)), ".csv"),
     "validation_report.txt"
@@ -194,14 +236,17 @@ write_autosave <- function(data, root_directory) {
 }
 
 create_export_zip <- function(data, zipfile, config = APP_CONFIG) {
+  workbook_data <- data
   export_directory <- tempfile(pattern = "realise_export_")
   dir.create(export_directory, recursive = TRUE, showWarnings = FALSE)
   on.exit(unlink(export_directory, recursive = TRUE, force = TRUE), add = TRUE)
 
+  write_interview_workbook(workbook_data, file.path(export_directory, interview_workbook_filename(workbook_data)))
+  write_session_consolidated_csv(workbook_data, file.path(export_directory, session_consolidated_filename(workbook_data)))
   write_session_json(data, file.path(export_directory, "session.json"))
   write_session_tables(data, export_directory)
   write_validation_report(
-    validate_session_data(data, config),
+    interview_export_validation(data, config),
     file.path(export_directory, "validation_report.txt")
   )
 
