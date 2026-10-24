@@ -54,13 +54,66 @@ interview_workbook_validation_rows <- function(validation, context) {
   rows
 }
 
-interview_durability_context <- function(assessment, field, source_schema, time_origin = NULL) {
+interview_estimate_keys <- function(source_schema) {
+  if (is_percentile_schema(source_schema)) c("p20", "p50", "p80") else c("aspirational", "realistic")
+}
+
+interview_numeric_estimate <- function(value) {
+  is.numeric(value) && length(value) == 1L
+}
+
+interview_export_estimate_validation <- function(expression) {
+  tryCatch(expression, error = function(error) list(status = "invalid",
+    message = "Unsupported estimate values are retained in the source record and are not valid observations."))
+}
+
+interview_estimate_labels <- function(source_schema, loss = FALSE) {
+  if (!is_percentile_schema(source_schema)) return(c("Aspirational", "Realistic"))
+  if (loss) c("P20 - Lower loss", "P50 - Median loss", "P80 - Upper loss") else
+    c("P20 - Pessimistic", "P50 - Realistic (median)", "P80 - Optimistic")
+}
+
+interview_historical_expertise <- function(data) {
+  source <- data$legacy_session
+  while (is.list(source) && length(source)) {
+    if (!identical(source$metadata$session_code, data$metadata$session_code)) return(NULL)
+    if (!is_percentile_schema(source$metadata$schema_version)) return(source)
+    source <- source$legacy_session
+  }
+  NULL
+}
+
+# Both archival containers can refer to the same original remission assessment.
+# Present each source assessment once while retaining both containers in JSON.
+interview_historical_assessments <- function(product) {
+  records <- list()
+  keys <- character(0)
+  for (archive in list(product$historical_outcome_assessments, product$historical_durability)) {
+    if (is.null(archive)) next
+    for (assessment in archive$outcome_assessments %||% list()) {
+      key <- as.character(jsonlite::toJSON(list(source_schema_version = archive$source_schema_version,
+        time_origin = archive$time_origin, time_origin_status = archive$time_origin_status, assessment = assessment),
+        auto_unbox = TRUE, na = "null", null = "null", digits = NA))
+      if (key %in% keys) next
+      keys <- c(keys, key)
+      records[[length(records) + 1L]] <- list(assessment = assessment,
+        source_schema_version = archive$source_schema_version, time_origin = archive$time_origin,
+        time_origin_status = archive$time_origin_status)
+    }
+  }
+  records
+}
+
+interview_durability_context <- function(assessment, field, source_schema, time_origin = NULL, time_origin_status = NULL) {
   recorded <- assessment$durability_measurement %||% list()
   percentage <- identical(field, "conditional_sustained_control") &&
-    (identical(recorded$unit, "percentage") || identical(source_schema, "2.3.0"))
+    (identical(recorded$unit, "percentage") || source_schema %in% c("2.3.0", "2.4.0", "2.5.0"))
   if (percentage) {
-    initial <- assessment$initial_success$realistic
-    denominator <- if (exists("sustained_control_denominator", mode = "function")) {
+    percentile <- is_percentile_schema(source_schema)
+    initial <- assessment$initial_success[[if (percentile) "p50" else "realistic"]]
+    denominator <- if (!is_unanswered_estimate(initial) && !interview_numeric_estimate(initial)) {
+      list(value = NA_real_, status = "invalid")
+    } else if (exists("sustained_control_denominator", mode = "function")) {
       sustained_control_denominator(initial)
     } else {
       value <- safe_number(initial)
@@ -69,54 +122,95 @@ interview_durability_context <- function(assessment, field, source_schema, time_
           if (value == 0) "undefined" else "valid"
       list(value = value, status = status)
     }
-    return(list(denominator = denominator$value, denominator_status = denominator$status,
-      denominator_population = "initial_responders_under_realistic_initial_success", unit = "percentage",
+    return(list(denominator = denominator$value, denominator_status = denominator$status, source_schema = source_schema,
+      denominator_population = if (percentile) "initial_responders_under_p50_initial_success" else
+        "initial_responders_under_realistic_initial_success", unit = "percentage",
       measurement_definition = "conditional_sustained_art_free_viral_control",
-      time_origin = "initial_confirmation_of_viral_control"))
+      time_origin = "initial_confirmation_of_viral_control", time_origin_status = "specified"))
   }
-  list(denominator = 100, denominator_status = "valid", denominator_population = "initial_responders",
+  list(denominator = 100, denominator_status = "valid", source_schema = source_schema, denominator_population = "initial_responders",
     unit = "number_of_individuals", measurement_definition = if (identical(field, "conditional_failure"))
       "cumulative_failure_of_intended_cure_outcome" else "sustained_art_free_viral_control_count",
-    time_origin = recorded$time_origin %||% time_origin %||% "initial_outcome_confirmation")
+    time_origin = recorded$time_origin %||% time_origin %||% "initial_outcome_confirmation",
+    time_origin_status = recorded$time_origin_status %||% time_origin_status %||% "provisional")
 }
 
 interview_durability_response_status <- function(value, context, assessment) {
   if (is_unanswered_estimate(value)) return("unanswered")
+  if (!interview_numeric_estimate(value)) return("invalid")
   number <- safe_number(value)
   if (!is.finite(number) || number < 0 || number > 100) return("invalid")
+  if (!identical(context$unit, "percentage") && number != floor(number)) return("invalid")
   if (!identical(context$denominator_status, "valid")) return(switch(context$denominator_status,
     required = "denominator_required", undefined = "undefined", invalid = "invalid_denominator", "invalid_denominator"))
-  validation <- if (identical(context$unit, "percentage")) list(sustained_control =
-    validate_sustained_control(assessment$conditional_sustained_control %||% list(), context$denominator)) else
-      assessment$validation %||% list()
+  validation <- if (is_percentile_schema(context$source_schema)) {
+    if (identical(context$unit, "percentage")) list(sustained_control =
+      interview_export_estimate_validation(validate_sustained_control(assessment$conditional_sustained_control %||% list(), context$denominator))) else
+        list(failure = interview_export_estimate_validation(validate_conditional_failure(assessment$conditional_failure %||% list())))
+  } else assessment$validation %||% list()
   status <- if (identical(context$measurement_definition, "cumulative_failure_of_intended_cure_outcome"))
     validation$failure$status else validation$sustained_control$status
   status <- status %||% validation$status
   if (length(status) == 1L && status %in% c("invalid", "warnings", "incomplete")) status else "valid"
 }
 
-interview_workbook_durability_block <- function(assessment, field, source_schema, historical = FALSE, time_origin = NULL) {
-  context <- interview_durability_context(assessment, field, source_schema, time_origin)
+interview_workbook_durability_block <- function(assessment, field, source_schema, historical = FALSE, time_origin = NULL, time_origin_status = NULL) {
+  context <- interview_durability_context(assessment, field, source_schema, time_origin, time_origin_status)
   percentage <- identical(context$unit, "percentage")
   sustained <- identical(field, "conditional_sustained_control")
   title <- if (percentage) "3.2.3 Probability of Sustained ART-Free Viral Control Over Time" else
     if (sustained) "3.2.3 Sustained ART-Free Viral Control Over Time (historical counts)" else
       "3.2.3 Probability of Losing the Intended Cure Outcome Over Time"
+  if (identical(source_schema, "2.5.0") && sustained && !historical) title <- sub("3.2.3", "3.2.4", title, fixed = TRUE)
   if (historical) title <- paste0("Historical durability from schema ", source_schema, ": ",
-    if (sustained) "sustained viral-control counts" else "cumulative loss counts")
+    if (percentage) "sustained viral-control percentages" else if (sustained) "sustained viral-control counts" else "cumulative loss counts")
+  percentile <- is_percentile_schema(source_schema)
+  initial_label <- if (percentile) "P50 initial success" else "Realistic initial success"
   note <- if (percentage) {
     if (identical(context$denominator_status, "valid")) paste0("Denominator: ", context$denominator,
-      " initial responders, based on Realistic initial success in 3.2.2. Both scenarios record percentages maintaining uninterrupted viral control since initial confirmation.") else
+      " initial responders, based on ", initial_label, " in 3.2.2. ",
+      if (percentile) "All three percentiles" else "Both scenarios",
+      " record percentages maintaining uninterrupted viral control since initial confirmation.") else
       paste0("Denominator status: ", context$denominator_status,
-        ". Recorded percentages are retained but are not valid observations without a positive Realistic initial-success denominator.")
+        ". Recorded percentages are retained but are not valid observations without a positive whole-number ", initial_label, " denominator.")
   } else paste0("Original recorded ", if (sustained) "sustained-control" else "cumulative-loss",
     " counts out of 100 initial responders. Source schema ", source_schema, "; values have not been inverted, rescaled, or reinterpreted as new percentages.")
-  columns <- c("Follow-up (years)", if (percentage) "Aspirational (%)" else "Aspirational",
-    if (percentage) "Realistic (%)" else "Realistic", if (percentage) "Realistic initial responders" else "Original denominator")
-  interview_workbook_block(title, columns, lapply(assessment[[field]] %||% list(), function(row) list(
-    interview_workbook_value(row$followup_years), interview_workbook_value(row$aspirational),
-    interview_workbook_value(row$realistic), if (identical(context$denominator_status, "valid")) context$denominator else
-      paste0(context$denominator_status, if (!is.na(context$denominator)) paste0(" (", context$denominator, ")") else ""))), note)
+  note <- paste0(note, " Follow-up origin: ", context$time_origin, " (", context$time_origin_status, ").")
+  labels <- interview_estimate_labels(source_schema, loss = !sustained)
+  if (percentage) labels <- paste0(labels, " (%)")
+  columns <- c("Follow-up (years)", labels, if (percentage)
+    if (percentile) "P50 initial responders" else "Realistic initial responders" else "Original denominator")
+  interview_workbook_block(title, columns, lapply(assessment[[field]] %||% list(), function(row) c(
+    list(interview_workbook_value(row$followup_years)),
+    lapply(interview_estimate_keys(source_schema), function(key) interview_workbook_value(row[[key]])),
+    list(if (identical(context$denominator_status, "valid")) context$denominator else
+      paste0(context$denominator_status, if (!is.na(context$denominator)) paste0(" (", context$denominator, ")") else "")))), note)
+}
+
+interview_workbook_initial_block <- function(assessment, source_schema, historical = FALSE) {
+  outcome <- if (identical(assessment$outcome, "remission")) "ART-free viral control" else
+    if (identical(assessment$outcome, "eradication")) "HIV eradication" else interview_workbook_value(assessment$outcome)
+  title <- paste0("3.2.2 Probability of Initially Achieving the Intended Cure Outcome: ", outcome)
+  if (historical) title <- paste0("Historical initial achievement from schema ", source_schema, ": ", outcome)
+  interview_workbook_block(title,
+    c("Population", interview_estimate_labels(source_schema), "Denominator"), list(c(
+      list("Initial outcome achievement"), lapply(interview_estimate_keys(source_schema), function(key)
+        interview_workbook_value(assessment$initial_success[[key]])), list("100 treated recipients"))))
+}
+
+interview_workbook_scenarios <- function(title, responses, question) {
+  definition <- SCENARIO_RESPONSE_QUESTIONS[[question]]
+  interview_workbook_block(title, c("Scenario", "Expert response", "Unit", "Response type"),
+    lapply(SCENARIO_RESPONSE_KEYS, function(scenario) {
+      response <- if (is.null(responses)) unanswered_scenario_response() else if (is_scenario_triplet(responses))
+        responses[[scenario]] %||% unanswered_scenario_response() else list(type = "invalid", value = NULL, category = NULL)
+      invalid <- length(validate_scenario_response(response, question)) > 0L
+      type <- if (invalid) "invalid" else response$type
+      value <- if (invalid) "Invalid response (retained in source data)" else
+        if (identical(type, "numeric")) interview_workbook_value(response$value) else
+          if (identical(type, "category")) unname(definition$categories[[response$category]]) else "Unanswered"
+      list(SCENARIO_RESPONSE_LABELS[[scenario]], value, definition$unit, type)
+    }))
 }
 
 interview_workbook_sections <- function(data) {
@@ -152,9 +246,22 @@ interview_workbook_sections <- function(data) {
                     as.character(unlist(profile$primary_expertise_areas, use.names = FALSE))))
   blocks[[length(blocks) + 1L]] <- interview_workbook_block("Section 1. Q1. Areas of expertise",
     c("Area of expertise", "Applies", "Primary"), lapply(areas, function(area) list(
-      interview_workbook_choice(area, EXPERTISE_AREAS),
+      interview_workbook_choice(area, if (is_percentile_schema(metadata$schema_version)) EXPERTISE_AREAS else HISTORICAL_EXPERTISE_AREAS),
       if (area %in% profile$expertise_areas) "Yes" else "No",
       if (area %in% profile$primary_expertise_areas) "Yes" else "No")))
+  historical_profile <- interview_historical_expertise(data)
+  if (!is.null(historical_profile)) {
+    recorded_profile <- historical_profile$expert_profile %||% list()
+    recorded_areas <- unique(c(as.character(unlist(recorded_profile$expertise_areas, use.names = FALSE)),
+      as.character(unlist(recorded_profile$primary_expertise_areas, use.names = FALSE))))
+    blocks[[length(blocks) + 1L]] <- interview_workbook_block(
+      paste0("Historical areas of expertise from schema ", historical_profile$metadata$schema_version),
+      c("Original area of expertise", "Applies", "Primary"), lapply(recorded_areas, function(area) list(
+        interview_workbook_choice(area, HISTORICAL_EXPERTISE_AREAS),
+        if (area %in% recorded_profile$expertise_areas) "Yes" else "No",
+        if (area %in% recorded_profile$primary_expertise_areas) "Yes" else "No")),
+      note = "Original expertise meanings and primary designations are preserved; retired categories have not been merged into new selections.")
+  }
   blocks[[length(blocks) + 1L]] <- interview_workbook_answers("Q2. Professional experience", list(
     list("Other relevant expertise", profile$other_expertise),
     list("Years of cure-related professional experience", profile$years_cure_related_experience),
@@ -184,8 +291,7 @@ interview_workbook_sections <- function(data) {
   validation_rows <- interview_workbook_validation_rows(data$validation, "Interview")
   if (length(validation_rows)) blocks[[length(blocks) + 1L]] <- interview_workbook_block(
     "Recorded interview validation", c("Validation", "Recorded message"), validation_rows, supplemental = TRUE)
-  if (identical(metadata$schema_version, APP_CONFIG$schema_version) &&
-      (!exists("requires_session_archive", mode = "function") || !requires_session_archive(data))) {
+  if (identical(metadata$schema_version, APP_CONFIG$schema_version)) {
     validation <- tryCatch(validate_session_data(data), error = function(error) list(
       status = "not_evaluated",
       message = "Validation could not be fully evaluated for this incomplete saved record; recorded responses are included."))
@@ -245,32 +351,40 @@ interview_workbook_sections <- function(data) {
         list("Plasma HIV RNA threshold (copies/mL)", product$viral_load_threshold)))
     }
     recorded_validation <- list()
+    duration_added <- FALSE
     for (assessment in product$outcome_assessments %||% list()) {
       outcome <- if (identical(assessment$outcome, "remission")) "ART-free viral control" else
         if (identical(assessment$outcome, "eradication")) "HIV eradication" else interview_workbook_value(assessment$outcome)
-      if ("initial_success" %in% names(assessment)) blocks[[length(blocks) + 1L]] <- interview_workbook_block(
-        paste0("3.2.2 Probability of Initially Achieving the Intended Cure Outcome: ", outcome),
-        c("Population", "Aspirational", "Realistic", "Denominator"), list(list("Initial outcome achievement",
-          interview_workbook_value(assessment$initial_success$aspirational),
-          interview_workbook_value(assessment$initial_success$realistic), "100 treated recipients")))
+      if ("initial_success" %in% names(assessment)) blocks[[length(blocks) + 1L]] <-
+        interview_workbook_initial_block(assessment, metadata$schema_version)
+      if (identical(metadata$schema_version, "2.5.0") && identical(product$outcome_code, "R") &&
+          identical(assessment$outcome, "remission") && !duration_added) {
+        blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+          "3.2.3 length of ART free control", product$art_free_control_length, "art_free_control_length")
+        duration_added <- TRUE
+      }
       for (field in intersect(c("conditional_sustained_control", "conditional_failure"), names(assessment))) {
         blocks[[length(blocks) + 1L]] <- interview_workbook_durability_block(assessment, field, metadata$schema_version,
-          time_origin = metadata$durability_time_origin)
+          time_origin = metadata$durability_time_origin, time_origin_status = metadata$durability_time_origin_status)
       }
-      context <- interview_durability_context(assessment, "conditional_sustained_control", metadata$schema_version)
-      if (identical(context$unit, "percentage") && "conditional_sustained_control" %in% names(assessment)) {
-        current_validation <- validate_sustained_control(assessment$conditional_sustained_control, context$denominator)
-        recorded_validation <- c(recorded_validation, interview_workbook_validation_rows(assessment$validation$initial,
-          paste(outcome, "initial achievement")), interview_workbook_validation_rows(current_validation,
-            paste(outcome, "current percentages")))
+      if (is_percentile_schema(metadata$schema_version)) {
+        current_validation <- interview_export_estimate_validation(validate_outcome_assessment(assessment$initial_success %||% list(),
+          assessment_durability(assessment), assessment$outcome))
+        recorded_validation <- c(recorded_validation, interview_workbook_validation_rows(current_validation, outcome))
       } else recorded_validation <- c(recorded_validation, interview_workbook_validation_rows(assessment$validation, outcome))
     }
-    historical <- product$historical_durability %||% list()
-    for (assessment in historical$outcome_assessments %||% list()) {
+    if (identical(metadata$schema_version, "2.5.0") && identical(product$outcome_code, "R") && !duration_added)
+      blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+        "3.2.3 length of ART free control", product$art_free_control_length, "art_free_control_length")
+    for (historical in interview_historical_assessments(product)) {
+      assessment <- historical$assessment
+      if ("initial_success" %in% names(assessment)) blocks[[length(blocks) + 1L]] <-
+        interview_workbook_initial_block(assessment, historical$source_schema_version, historical = TRUE)
       for (field in intersect(c("conditional_sustained_control", "conditional_failure"), names(assessment)))
         blocks[[length(blocks) + 1L]] <- interview_workbook_durability_block(assessment, field,
           historical$source_schema_version, historical = TRUE,
-          time_origin = historical$time_origin %||% metadata$durability_time_origin)
+          time_origin = historical$time_origin %||% metadata$durability_time_origin,
+          time_origin_status = historical$time_origin_status %||% metadata$durability_time_origin_status)
       recorded_validation <- c(recorded_validation, interview_workbook_validation_rows(assessment$validation,
         paste0("Historical schema ", historical$source_schema_version, " ", assessment$outcome)))
     }
@@ -313,9 +427,22 @@ interview_workbook_sections <- function(data) {
     }
 
     eligibility <- product$eligibility %||% list()
-    eligibility_fields <- lapply(names(ELIGIBILITY_DOMAIN_LABELS), function(domain) list(
-      ELIGIBILITY_DOMAIN_LABELS[[domain]], eligibility[[domain]]))
-    blocks[[length(blocks) + 1L]] <- interview_workbook_answers("3.4 Biological Eligibility", eligibility_fields)
+    current_eligibility <- is_percentile_schema(metadata$schema_version)
+    eligibility_labels <- if (current_eligibility) ELIGIBILITY_DOMAIN_LABELS else LEGACY_ELIGIBILITY_DOMAIN_LABELS
+    choices <- ELIGIBILITY_CHOICES
+    eligibility_fields <- lapply(union(names(eligibility_labels), names(eligibility)), function(domain) list(
+      if (domain %in% names(eligibility_labels)) eligibility_labels[[domain]] else domain, if (current_eligibility && domain %in% names(choices))
+        interview_workbook_choice(eligibility[[domain]], choices[[domain]]) else eligibility[[domain]]))
+    blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
+      if (current_eligibility) "3.3 Clinical Eligibility" else "3.4 Biological Eligibility", eligibility_fields,
+      note = if (current_eligibility) "Who is likely to be eligible? Pregnancy/desire for pregnancy: Yes means likely eligible; No means unlikely eligible; Uncertain means unable to judge." else NULL)
+    historical_eligibility <- product$historical_eligibility %||% list()
+    if (length(historical_eligibility$eligibility)) blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
+      paste0("Historical eligibility text from schema ", historical_eligibility$source_schema_version),
+      lapply(names(historical_eligibility$eligibility), function(domain) list(
+        if (domain %in% names(LEGACY_ELIGIBILITY_DOMAIN_LABELS)) LEGACY_ELIGIBILITY_DOMAIN_LABELS[[domain]] else domain,
+        historical_eligibility$eligibility[[domain]])),
+      note = "Original eligibility text is retained verbatim; no categorical answers have been inferred.")
     if (length(product$biological_eligibility) || length(deep$conditions)) {
       legacy_fields <- list(list("Recorded eligibility selections", interview_workbook_choice(product$biological_eligibility, BIOLOGICAL_ELIGIBILITY_CHOICES)),
         list("Other eligibility restriction", product$biological_eligibility_other), list("Eligibility notes", product$biological_eligibility_notes))
@@ -326,12 +453,21 @@ interview_workbook_sections <- function(data) {
       blocks[[length(blocks) + 1L]] <- interview_workbook_answers("Recorded eligibility and conditions (legacy questions)", legacy_fields)
     }
     delivery <- product$delivery %||% list()
+    scenario_questionnaire <- identical(metadata$schema_version, "2.5.0")
     blocks[[length(blocks) + 1L]] <- interview_workbook_answers("3.5 Delivery and Monitoring", list(
       list("Minimum delivery setting - select all that apply", interview_workbook_choice(delivery$minimum_setting, MINIMUM_SETTING_CHOICES)),
       list("Immediate post-administration monitoring", interview_workbook_choice(delivery$immediate_monitoring, IMMEDIATE_MONITORING_CHOICES)),
-      list("Other immediate monitoring", delivery$immediate_monitoring_other),
+      list("Other immediate monitoring", delivery$immediate_monitoring_other)))
+    if (scenario_questionnaire) blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+      "Frequency of follow-up", delivery$followup_frequency, "followup_frequency") else
+      blocks[[length(blocks) + 1L]] <- interview_workbook_answers("Historical long-term monitoring", list(
       list("Long-term monitoring", interview_workbook_choice(delivery$long_term_monitoring, LONG_TERM_MONITORING_CHOICES)),
       list("Other long-term monitoring", delivery$long_term_monitoring_other)))
+    archive <- product$historical_questionnaire_responses %||% list()
+    if (length(archive$delivery)) blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
+      paste0("Historical long-term monitoring from schema ", archive$source_schema_version), list(
+        list("Long-term monitoring", interview_workbook_choice(archive$delivery$long_term_monitoring, LONG_TERM_MONITORING_CHOICES)),
+        list("Other long-term monitoring", archive$delivery$long_term_monitoring_other)))
     if ("setting_label" %in% names(product)) blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
       "Recorded delivery setting (legacy question)", list(list("Delivery setting", product$setting_label)))
     if (length(deep$monitoring_schedule)) {
@@ -342,14 +478,25 @@ interview_workbook_sections <- function(data) {
       blocks[[length(blocks) + 1L]] <- interview_workbook_block("Recorded monitoring schedule (legacy questions)", c("Monitoring question", "Expert response"), rows)
     }
     regimen <- product$regimen %||% list()
+    if (scenario_questionnaire) blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+      "3.6 Total Duration of Treatment", regimen$treatment_duration, "treatment_duration")
     blocks[[length(blocks) + 1L]] <- interview_workbook_block("3.6 Regimen and Component Administration", c(
       "Component", "Administrations / doses / cycles / rounds", "Timing / frequency / schedule"),
       lapply(regimen$component_administrations %||% list(), function(item) list(
         paste(interview_workbook_value(item$component_code), interview_workbook_value(item$component_name)),
         interview_workbook_value(item$number), interview_workbook_value(item$administration_timing))))
-    blocks[[length(blocks) + 1L]] <- interview_workbook_answers("Treatment-related healthcare encounters", list(
+    if (scenario_questionnaire) {
+      blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+        "Number of inpatient admissions", regimen$inpatient_admissions, "inpatient_admissions")
+      blocks[[length(blocks) + 1L]] <- interview_workbook_scenarios(
+        "Number of outpatient treatment visits", regimen$outpatient_visits, "outpatient_visits")
+    } else blocks[[length(blocks) + 1L]] <- interview_workbook_answers("Historical treatment-related healthcare encounters", list(
       list("Number of inpatient admissions", regimen$inpatient_admissions),
       list("Number of outpatient treatment visits", regimen$outpatient_visits)))
+    if (length(archive$regimen)) blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
+      paste0("Historical treatment-related healthcare encounters from schema ", archive$source_schema_version), list(
+        list("Number of inpatient admissions (original text)", archive$regimen$inpatient_admissions),
+        list("Number of outpatient treatment visits (original text)", archive$regimen$outpatient_visits)))
     retired_fields <- c(duration_value = "Total regimen duration (original value)", duration_unit = "Total regimen duration (original unit)",
                        inpatient_days = "Inpatient days (original question)")
     if (length(intersect(names(retired_fields), names(regimen)))) blocks[[length(blocks) + 1L]] <- interview_workbook_answers(
@@ -427,29 +574,32 @@ write_interview_workbook <- function(data, path) {
   for (sheet in names(sections)) {
     section <- sections[[sheet]]
     openxlsx::addWorksheet(workbook, sheet, gridLines = FALSE, tabColour = if (sheet == "Section 2") "#167A78" else "#173D66")
-    widths <- if (sheet == "Section 2") c(10, 30, 48, 20) else c(40, 22, 22, 24)
-    openxlsx::setColWidths(workbook, sheet, cols = 1:4, widths = widths)
+    sheet_columns <- seq_len(max(4L, vapply(section$blocks, function(block) length(block$columns), integer(1))))
+    response_columns <- seq.int(2L, length(sheet_columns))
+    widths <- if (sheet == "Section 2") c(10, 30, 48, 20) else
+      if (length(sheet_columns) == 5L) c(36, 23, 23, 23, 26) else c(40, 22, 22, 24)
+    openxlsx::setColWidths(workbook, sheet, cols = sheet_columns, widths = widths)
     openxlsx::writeData(workbook, sheet, section$title, startRow = 1L, startCol = 1L, colNames = FALSE)
-    openxlsx::mergeCells(workbook, sheet, cols = 1:4, rows = 1L)
-    openxlsx::addStyle(workbook, sheet, title_style, rows = 1L, cols = 1:4, gridExpand = TRUE)
+    openxlsx::mergeCells(workbook, sheet, cols = sheet_columns, rows = 1L)
+    openxlsx::addStyle(workbook, sheet, title_style, rows = 1L, cols = sheet_columns, gridExpand = TRUE)
     openxlsx::setRowHeights(workbook, sheet, rows = 1L, heights = 34)
     openxlsx::writeData(workbook, sheet, section$subtitle, startRow = 2L, startCol = 1L, colNames = FALSE)
-    openxlsx::mergeCells(workbook, sheet, cols = 1:4, rows = 2L)
-    openxlsx::addStyle(workbook, sheet, subtitle_style, rows = 2L, cols = 1:4, gridExpand = TRUE)
+    openxlsx::mergeCells(workbook, sheet, cols = sheet_columns, rows = 2L)
+    openxlsx::addStyle(workbook, sheet, subtitle_style, rows = 2L, cols = sheet_columns, gridExpand = TRUE)
     openxlsx::setRowHeights(workbook, sheet, rows = 2L, heights = 24)
     openxlsx::freezePane(workbook, sheet, firstActiveRow = 4L)
     cursor <- 4L
     for (block in section$blocks) {
       block_start <- cursor
       openxlsx::writeData(workbook, sheet, block$title, startRow = cursor, startCol = 1L, colNames = FALSE)
-      openxlsx::mergeCells(workbook, sheet, cols = 1:4, rows = cursor)
-      openxlsx::addStyle(workbook, sheet, section_style, rows = cursor, cols = 1:4, gridExpand = TRUE)
+      openxlsx::mergeCells(workbook, sheet, cols = sheet_columns, rows = cursor)
+      openxlsx::addStyle(workbook, sheet, section_style, rows = cursor, cols = sheet_columns, gridExpand = TRUE)
       openxlsx::setRowHeights(workbook, sheet, rows = cursor, heights = if (nchar(block$title) > 100L) 42 else 28)
       cursor <- cursor + 1L
       if (!is.null(block$note)) {
         openxlsx::writeData(workbook, sheet, block$note, startRow = cursor, startCol = 1L, colNames = FALSE)
-        openxlsx::mergeCells(workbook, sheet, cols = 1:4, rows = cursor)
-        openxlsx::addStyle(workbook, sheet, subtitle_style, rows = cursor, cols = 1:4, gridExpand = TRUE)
+        openxlsx::mergeCells(workbook, sheet, cols = sheet_columns, rows = cursor)
+        openxlsx::addStyle(workbook, sheet, subtitle_style, rows = cursor, cols = sheet_columns, gridExpand = TRUE)
         note_lines <- sum(pmax(1, ceiling(nchar(strsplit(block$note, "\n", fixed = TRUE)[[1]]) / (sum(widths) - 3))))
         openxlsx::setRowHeights(workbook, sheet, rows = cursor, heights = max(36, note_lines * 16 + 8))
         cursor <- cursor + 1L
@@ -459,7 +609,7 @@ write_interview_workbook <- function(data, path) {
       write_columns <- if (section_two_answers) c(1L, 3L) else seq_along(block$columns)
       response_width <- function(column) {
         if (section_two_answers) return(sum(widths[if (column == 1L) 1:2 else 3:4]))
-        if (question_response && column == 2L) return(sum(widths[2:4]))
+        if (question_response && column == 2L) return(sum(widths[response_columns]))
         widths[[column]]
       }
       for (column in seq_along(block$columns)) openxlsx::writeData(workbook, sheet, block$columns[[column]],
@@ -467,8 +617,8 @@ write_interview_workbook <- function(data, path) {
       if (section_two_answers) {
         openxlsx::mergeCells(workbook, sheet, cols = 1:2, rows = cursor)
         openxlsx::mergeCells(workbook, sheet, cols = 3:4, rows = cursor)
-      } else if (question_response) openxlsx::mergeCells(workbook, sheet, cols = 2:4, rows = cursor)
-      openxlsx::addStyle(workbook, sheet, header_style, rows = cursor, cols = 1:4, gridExpand = TRUE)
+      } else if (question_response) openxlsx::mergeCells(workbook, sheet, cols = response_columns, rows = cursor)
+      openxlsx::addStyle(workbook, sheet, header_style, rows = cursor, cols = sheet_columns, gridExpand = TRUE)
       header_lines <- vapply(seq_along(block$columns), function(column) {
         max(1, ceiling(nchar(block$columns[[column]]) / max(10, response_width(column) - 3)))
       }, numeric(1))
@@ -476,8 +626,8 @@ write_interview_workbook <- function(data, path) {
       cursor <- cursor + 1L
       if (isTRUE(block$empty)) {
         openxlsx::writeData(workbook, sheet, "Unanswered", startRow = cursor, startCol = 1L, colNames = FALSE)
-        openxlsx::mergeCells(workbook, sheet, cols = 1:4, rows = cursor)
-        openxlsx::addStyle(workbook, sheet, missing_style, rows = cursor, cols = 1:4, gridExpand = TRUE)
+        openxlsx::mergeCells(workbook, sheet, cols = sheet_columns, rows = cursor)
+        openxlsx::addStyle(workbook, sheet, missing_style, rows = cursor, cols = sheet_columns, gridExpand = TRUE)
         openxlsx::setRowHeights(workbook, sheet, rows = cursor, heights = 28)
         cursor <- cursor + 1L
       }
@@ -496,12 +646,12 @@ write_interview_workbook <- function(data, path) {
           if (section_two_answers) {
             openxlsx::mergeCells(workbook, sheet, cols = 1:2, rows = cursor)
             openxlsx::mergeCells(workbook, sheet, cols = 3:4, rows = cursor)
-          } else if (question_response) openxlsx::mergeCells(workbook, sheet, cols = 2:4, rows = cursor)
-          openxlsx::addStyle(workbook, sheet, body_style, rows = cursor, cols = 1:4, gridExpand = TRUE)
+          } else if (question_response) openxlsx::mergeCells(workbook, sheet, cols = response_columns, rows = cursor)
+          openxlsx::addStyle(workbook, sheet, body_style, rows = cursor, cols = sheet_columns, gridExpand = TRUE)
           for (column in seq_along(displayed)) if (identical(displayed[[column]], "Unanswered")) openxlsx::addStyle(
             workbook, sheet, missing_style, rows = cursor, cols = if (section_two_answers) {
               if (column == 1L) 1:2 else 3:4
-            } else if (question_response && column == 2L) 2:4 else column,
+            } else if (question_response && column == 2L) response_columns else column,
             gridExpand = TRUE, stack = TRUE)
           line_counts <- vapply(seq_along(displayed), function(column) {
             width <- response_width(column)

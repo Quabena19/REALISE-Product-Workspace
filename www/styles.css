@@ -1070,6 +1070,20 @@ details.component-details summary {
 .outcome-assessment .initial-success-question, .outcome-assessment .durability-question { margin-top: 24px; }
 .product-editor .outcome-assessment h5, .product-editor .remission-duration-question h5 { font-size: 25px; line-height: 1.4; }
 .regimen-encounters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bounded-scenario-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.bounded-scenario-input { min-width: 0; padding: 12px; margin: 0; background: #f3f7fb; border: 1px solid #d9e3ee; border-radius: 10px; }
+.bounded-scenario-input > .control-label { display: block; margin: 0; }
+.bounded-scenario-input .scenario-slider-reading { min-height: 36px; margin: 6px 0; }
+.bounded-scenario-input .scenario-slider-number { font-size: 24px; line-height: 1.4; }
+.bounded-scenario-input :is(.scenario-slider-scale, .bounded-scenario-option-label, .scenario-slider-clear) { font-size: 16px; }
+.bounded-scenario-input.is-unanswered .scenario-slider-control,
+.bounded-scenario-input.has-option-response .scenario-slider-control { opacity: 0.5; }
+.bounded-scenario-options { display: grid; gap: 5px; margin-top: 8px; }
+.bounded-scenario-option-label { display: flex; align-items: baseline; gap: 7px; margin: 0; font-weight: 400; line-height: 1.4; cursor: pointer; }
+.bounded-scenario-option { flex: 0 0 auto; }
+.bounded-scenario-input .scenario-slider-clear { margin-top: 8px; }
+.bounded-scenario-input :is(input, button):focus-visible { outline: 3px solid var(--realise-blue); outline-offset: 3px; }
 @media (max-width: 767px) {
   .regimen-encounters { grid-template-columns: 1fr; }
+  .bounded-scenario-grid { grid-template-columns: 1fr; }
 }

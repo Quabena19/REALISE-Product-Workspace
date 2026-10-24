@@ -36,7 +36,7 @@ const context = {
   Shiny: {
     InputBinding: function () {},
     inputBindings: { register(value, name) {
-      assert.equal(name, 'realise.scenarioSlider'); binding = value;
+      if (name === 'realise.scenarioSlider') binding = value;
     } },
     addCustomMessageHandler() {}
   },

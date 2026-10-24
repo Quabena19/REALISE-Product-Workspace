@@ -119,13 +119,19 @@ product_editor_ui <- function(product_id) {
     conditionalPanel(condition = product_remission_condition(product_id),
                      outcome_assessment_ui(product_id, "remission", "ART-free viral control")),
 
-    h4("3.3 Biological Eligibility", class = "product-question-title"),
-    p("Describe any relevant eligibility considerations. Write “No relevant restriction” or “Unable to judge”, or leave blank if unanswered.",
+    h4("3.3 Clinical Eligibility", class = "product-question-title"),
+    p("Who is likely to be eligible?", class = "question-text"),
+    p("Select all eligible categories for Age and Viral suppression, or select Uncertain. Leave a question blank if unanswered.",
       class = "question-text"),
-    lapply(names(ELIGIBILITY_DOMAIN_LABELS), function(domain) {
-      textAreaInput(paste0(prefix, "eligibility_", domain), ELIGIBILITY_DOMAIN_LABELS[[domain]],
-                    rows = 2, width = "100%")
-    }),
+    div(class = "eligibility-exclusive", checkboxGroupInput(paste0(prefix, "eligibility_age"), "Age",
+                       choices = ELIGIBILITY_CHOICES$age, selected = character(0))),
+    div(class = "eligibility-exclusive", checkboxGroupInput(paste0(prefix, "eligibility_viral_suppression"), "Viral suppression",
+                       choices = ELIGIBILITY_CHOICES$viral_suppression, selected = character(0))),
+    radioButtons(paste0(prefix, "eligibility_pregnancy"),
+                 "Pregnancy/desire for pregnancy: Would people who are pregnant or desire pregnancy be eligible?",
+                 choices = ELIGIBILITY_CHOICES$pregnancy, selected = character(0)),
+    p("Yes means likely eligible; No means unlikely eligible; Uncertain means unable to judge.", class = "help-block"),
+    textAreaInput(paste0(prefix, "eligibility_other"), "Other eligibility considerations", rows = 2, width = "100%"),
 
     h4("3.4 Clinical Availability", class = "product-question-title"),
     p("What is the earliest timeframe in which you expect this product could become available for routine clinical use outside an early-phase research trial?",
@@ -148,25 +154,71 @@ product_editor_ui <- function(product_id) {
                        choices = IMMEDIATE_MONITORING_CHOICES, selected = character(0), width = "100%"),
     conditionalPanel(condition = paste0("input.", prefix, "immediate_monitoring && input.", prefix, "immediate_monitoring.indexOf('other') >= 0"),
                      textInput(paste0(prefix, "immediate_monitoring_other"), "Other — please specify")),
-    p("After completion of the treatment regimen, what level of ongoing clinical surveillance is required specifically because of the product?", class = "question-text"),
-    checkboxGroupInput(paste0(prefix, "long_term_monitoring"), "Long-term monitoring",
-                       choices = LONG_TERM_MONITORING_CHOICES, selected = character(0), width = "100%"),
-    conditionalPanel(condition = paste0("input.", prefix, "long_term_monitoring && input.", prefix, "long_term_monitoring.indexOf('other') >= 0"),
-                     textInput(paste0(prefix, "long_term_monitoring_other"), "Other — please specify")),
+    p("How frequent is follow-up required?", class = "question-text"),
+    bounded_scenario_triplet_ui(product_id, "followup_frequency", 1L, 12L, "months",
+                                c(more_than_12 = "More than 12 months"),
+                                question_label = "How frequent is follow-up required?", display_prefix = "Every "),
 
     h4("3.6 Regimen Characterization", class = "product-question-title"),
     p("For this section, a regimen refers to the complete prescribed treatment course, including all required components, doses, treatment cycles or rounds, and treatment-related clinical encounters needed to complete the product.", class = "question-text"),
+    h5("Total Duration of Treatment"),
+    bounded_scenario_triplet_ui(product_id, "treatment_duration", 1L, 12L, "months",
+                                c(below_1_month = "<1 month", above_12_months = ">12 months"),
+                                question_label = "Total Duration of Treatment"),
     h5("Component-specific administrations and schedules"),
     p("For each component of the product, describe the number of planned administrations, doses, cycles, or treatment rounds and their timing, frequency or schedule.", class = "question-text"),
     p("Enter a description or choose “Not applicable” for either field where appropriate.", class = "question-text"),
     component_administration_rows_ui(product_id),
     h5("Treatment-related healthcare encounters"),
     p("How many healthcare encounters are required to administer and complete the regimen itself?", class = "question-text"),
-    p("Do not include routine or long-term surveillance visits after completion of the treatment regimen here; these are captured under Long-term monitoring.", class = "question-text"),
-    div(class = "regimen-encounters percentile-inputs",
-        textInput(paste0(prefix, "inpatient_admissions"), "Number of inpatient admissions", width = "100%"),
-        textInput(paste0(prefix, "outpatient_visits"), "Number of outpatient treatment visits", width = "100%"))
+    p("Do not include routine or long-term surveillance visits after completion of the treatment regimen here; these are captured under follow-up frequency.", class = "question-text"),
+    h5("Number of inpatient admissions"),
+    bounded_scenario_triplet_ui(product_id, "inpatient_admissions", 1L, 10L, "admissions",
+                                c(more_than_10 = "More than 10"),
+                                question_label = "Number of inpatient admissions", zero_label = "0 admissions"),
+    h5("Number of outpatient treatment visits"),
+    bounded_scenario_triplet_ui(product_id, "outpatient_visits", 1L, 10L, "visits",
+                                c(more_than_10 = "More than 10"),
+                                question_label = "Number of outpatient treatment visits", zero_label = "0 visits")
   )
+}
+
+bounded_scenario_triplet_ui <- function(product_id, question, minimum, maximum, unit,
+                                        categories, question_label, zero_label = NULL, display_prefix = "") {
+  scenarios <- c(pessimistic = "Pessimistic", realistic = "Realistic", optimistic = "Optimistic")
+  div(class = "bounded-scenario-grid", lapply(names(scenarios), function(scenario) {
+    input_id <- paste0("p", product_id, "_", question, "_", scenario)
+    range_id <- paste0(input_id, "_range")
+    accessible_label <- paste(question_label, scenarios[[scenario]], sep = ": ")
+    div(
+      id = input_id, class = "bounded-scenario-input form-group is-unanswered",
+      `data-response-type` = "unanswered", `data-response-value` = "", `data-response-category` = "",
+      `data-unit` = unit, `data-display-prefix` = display_prefix,
+      tags$label(`for` = range_id, class = "control-label", scenarios[[scenario]]),
+      div(class = "scenario-slider-reading",
+          tags$output(`for` = range_id, class = "scenario-slider-number bounded-scenario-number", "Unanswered")),
+      tags$input(id = range_id, class = "scenario-slider-control bounded-scenario-control", type = "range",
+                 min = minimum, max = maximum, step = "1", value = round((minimum + maximum) / 2),
+                 `aria-label` = accessible_label, `aria-valuetext` = "Unanswered"),
+      div(class = "scenario-slider-scale", span(minimum), span(maximum)),
+      div(class = "bounded-scenario-options",
+          if (!is.null(zero_label)) {
+            tags$label(class = "bounded-scenario-option-label",
+                       tags$input(type = "checkbox", class = "bounded-scenario-option", `data-numeric-value` = "0",
+                                  `aria-label` = paste(accessible_label, zero_label, sep = ": ")),
+                       span(zero_label))
+          },
+          lapply(names(categories), function(category) {
+            tags$label(class = "bounded-scenario-option-label",
+                       tags$input(type = "checkbox", class = "bounded-scenario-option",
+                                  `data-category` = category, `data-label` = categories[[category]],
+                                  `aria-label` = paste(accessible_label, categories[[category]], sep = ": ")),
+                       span(categories[[category]]))
+          })),
+      tags$button(type = "button", class = "scenario-slider-clear bounded-scenario-clear",
+                  `aria-label` = paste("Clear response", accessible_label, sep = ": "), "Clear response")
+    )
+  }))
 }
 
 scenario_slider_ui <- function(input_id, label, denominator, unit = NULL) {
@@ -193,7 +245,7 @@ remission_denominator_question_ui <- function(denominator) {
   tagList(
     if (identical(denominator_info$status, "valid")) {
       tagList(
-        p("Based on your Realistic estimate in Section 3.2.2, ", strong(paste(number, "out of 100 treated individuals")),
+        p("Based on your P50 (Realistic/median) estimate in Section 3.2.2, ", strong(paste(number, "out of 100 treated individuals")),
           " are expected to initially achieve ART-free viral control.", class = "question-text"),
         p("Among these ", strong(paste(number, "initial responders")),
           ", what percentage would maintain sustained ART-free viral control at each follow-up time point?", class = "question-text")
@@ -201,21 +253,37 @@ remission_denominator_question_ui <- function(denominator) {
     } else {
       div(class = "validation-message invalid",
           if (identical(denominator_info$status, "required")) {
-            "A denominator is required. Enter the Realistic initial-success estimate in Section 3.2.2 for this product."
+            "A denominator is required. Enter the P50 initial-success estimate in Section 3.2.2 for this product."
           } else if (identical(denominator_info$status, "undefined")) {
-            "The Realistic initial-success estimate is 0 out of 100. With no initial responders, sustained-control percentages are undefined."
+            "The P50 initial-success estimate is 0 out of 100. With no initial responders, sustained-control percentages are undefined."
           } else {
-            "A valid denominator is required. The Realistic initial-success estimate in Section 3.2.2 must be a whole number greater than 0 and no more than 100."
+            "A valid denominator is required. The P50 initial-success estimate in Section 3.2.2 must be a whole number greater than 0 and no more than 100."
           },
           p("Percentage responses are retained as drafts while the denominator is missing, zero or invalid."))
     },
-    p("For each time point, please provide:", class = "question-text"),
-    tags$ul(
-      tags$li(strong("Aspirational: "), "The percentage expected to maintain ART-free viral control under optimistic but scientifically plausible conditions."),
-      tags$li(strong("Realistic: "), "Your best estimate of the percentage expected to maintain ART-free viral control under realistic conditions.")
-    ),
+    percentile_explanation_ui(),
+    p("All three percentiles use the same P50 initial-responder population. Changing P50 updates this population without rescaling your percentage estimates.", class = "question-text"),
     p("For these estimates, follow-up time is measured from initial confirmation of viral control.", class = "question-text"),
     p("Each estimate represents the percentage of initial responders who have maintained uninterrupted ART-free viral control through that time point, not the percentage who lose control during that particular year.", class = "question-text")
+  )
+}
+
+percentile_labels <- function(loss = FALSE) {
+  if (loss) c(p20 = "P20 — Lower loss estimate", p50 = "P50 — Median loss estimate", p80 = "P80 — Upper loss estimate") else
+    c(p20 = "P20 — Pessimistic", p50 = "P50 — Realistic (median)", p80 = "P80 — Optimistic")
+}
+
+percentile_explanation_ui <- function(loss = FALSE) {
+  labels <- percentile_labels(loss)
+  tagList(
+    p("Provide three estimates for the same quantity under the same assumptions:", class = "question-text"),
+    tags$ul(
+      tags$li(strong(paste0(labels[["p20"]], ": ")), "A 20% chance that the underlying value is at or below this estimate."),
+      tags$li(strong(paste0(labels[["p50"]], ": ")), "A 50% chance that the underlying value is at or below this estimate."),
+      tags$li(strong(paste0(labels[["p80"]], ": ")), "An 80% chance that the underlying value is at or below this estimate (20% above).")
+    ),
+    if (loss) p("Lower loss is more favorable; P80 represents greater loss than P20.", class = "question-text"),
+    p("Expected order: P20 ≤ P50 ≤ P80. You may leave estimates unanswered or revise them at any time.", class = "question-text")
   )
 }
 
@@ -231,26 +299,25 @@ outcome_assessment_ui <- function(product_id, outcome_key, outcome_label) {
       h5("3.2.2 Probability of Initially Achieving the Intended Cure Outcome"),
       p("Imagine 100 eligible people receive the complete HIV cure regimen.", class = "question-text"),
       p("Of these 100 people, how many would initially achieve the intended cure outcome?", class = "question-text"),
-      p("Please provide two estimates:", class = "question-text"),
-      tags$ul(
-        tags$li(strong("Aspirational: "), "The number who could achieve the outcome under optimistic but scientifically plausible conditions."),
-        tags$li(strong("Realistic: "), "Your best estimate of the number expected to achieve the outcome under realistic conditions.")
-      ),
+      percentile_explanation_ui(),
       p("We are interested in your scientific judgment rather than certainty.", class = "question-text"),
-      fluidRow(
-        column(6, scenario_slider_ui(
-          input_id = paste0(prefix, "initial_", outcome_key, "_aspirational"),
-          label = paste0("Aspirational initial ", outcome_name, " success"),
-          denominator = "100 treated recipients")),
-        column(6, scenario_slider_ui(
-          input_id = paste0(prefix, "initial_", outcome_key, "_realistic"),
-          label = paste0("Realistic initial ", outcome_name, " success"),
+      fluidRow(lapply(ESTIMATE_PERCENTILES, function(percentile) {
+        column(4, scenario_slider_ui(
+          input_id = paste0(prefix, "initial_", outcome_key, "_", percentile),
+          label = paste0(percentile_labels()[[percentile]], " initial ", outcome_name, " success"),
           denominator = "100 treated recipients"))
-      )
+      }))
     ),
+    if (sustained_control) {
+      div(class = "remission-duration-question",
+          h5("3.2.3 length of ART free control"),
+          bounded_scenario_triplet_ui(product_id, "art_free_control_length", 1L, 20L, "years",
+                                      c(less_than_1 = "Less than 1 year", more_than_20 = "More than 20 years"),
+                                      question_label = "length of ART free control"))
+    },
     div(
       class = "durability-question",
-      h5(if (sustained_control) "3.2.3 Probability of Sustained ART-Free Viral Control Over Time" else
+      h5(if (sustained_control) "3.2.4 Probability of Sustained ART-Free Viral Control Over Time" else
         "3.2.3 Probability of Losing the Intended Cure Outcome Over Time"),
       if (sustained_control) {
         uiOutput(paste0("remission_denominator_question_", product_id))
@@ -260,11 +327,7 @@ outcome_assessment_ui <- function(product_id, outcome_key, outcome_label) {
           p("Over time, some may lose that outcome.", class = "question-text"),
           p("For each time point below, estimate how many of these 100 initial responders would have lost the intended outcome by that time.", class = "question-text"),
           p("For these estimates, follow-up time is measured from initial outcome confirmation.", class = "question-text"),
-          p("Please provide:", class = "question-text"),
-          tags$ul(
-            tags$li(strong("Aspirational: "), "The number expected to lose the outcome under optimistic but scientifically plausible conditions."),
-            tags$li(strong("Realistic: "), "Your best estimate of the number expected to lose the outcome under realistic conditions.")
-          ),
+          percentile_explanation_ui(loss = TRUE),
           p("Each estimate should represent the total number who have lost the outcome by that time, not only those who experience failure during that particular year.", class = "question-text")
         )
       },
@@ -272,18 +335,13 @@ outcome_assessment_ui <- function(product_id, outcome_key, outcome_label) {
         div(
           class = "durability-timepoint",
           h5(paste(if (sustained_control) "At" else "By", year, if (year == 1L) "year" else "years")),
-          fluidRow(
-            column(6, scenario_slider_ui(
-              input_id = paste0(prefix, if (sustained_control) "sustained_" else "failure_", outcome_key, "_", year, "_aspirational"),
-              label = if (sustained_control) "Aspirational (%)" else paste0("Aspirational loss of ", outcome_name),
-              denominator = if (sustained_control) "initial responders" else "100 initial responders",
-              unit = if (sustained_control) "percentage" else NULL)),
-            column(6, scenario_slider_ui(
-              input_id = paste0(prefix, if (sustained_control) "sustained_" else "failure_", outcome_key, "_", year, "_realistic"),
-              label = if (sustained_control) "Realistic (%)" else paste0("Realistic loss of ", outcome_name),
+          fluidRow(lapply(ESTIMATE_PERCENTILES, function(percentile) {
+            column(4, scenario_slider_ui(
+              input_id = paste0(prefix, if (sustained_control) "sustained_" else "failure_", outcome_key, "_", year, "_", percentile),
+              label = paste0(percentile_labels(loss = !sustained_control)[[percentile]], if (sustained_control) " (%)" else ""),
               denominator = if (sustained_control) "initial responders" else "100 initial responders",
               unit = if (sustained_control) "percentage" else NULL))
-          )
+          }))
         )
       })
     ),

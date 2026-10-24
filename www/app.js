@@ -76,6 +76,120 @@
       }
     });
     Shiny.inputBindings.register(scenarioBinding, "realise.scenarioSlider");
+    var boundedBinding = new Shiny.InputBinding();
+    function unansweredResponse() {
+      return { type: "unanswered", value: null, category: null };
+    }
+    function boundedOptions(el) {
+      return Array.prototype.slice.call(el.querySelectorAll(".bounded-scenario-option"));
+    }
+    function normalizeBoundedResponse(el, response) {
+      if (!response || typeof response !== "object" || Array.isArray(response)) return unansweredResponse();
+      var keys = Object.keys(response);
+      if (keys.length !== 3 || ["type", "value", "category"].some(function (key) {
+        return !Object.prototype.hasOwnProperty.call(response, key);
+      })) return unansweredResponse();
+      var range = el.querySelector(".bounded-scenario-control");
+      if (response.type === "numeric" && response.category === null &&
+          typeof response.value === "number" && Number.isFinite(response.value) && Number.isInteger(response.value)) {
+        var permittedZero = response.value === 0 && boundedOptions(el).some(function (option) {
+          return option.getAttribute("data-numeric-value") === "0";
+        });
+        if (permittedZero || response.value >= Number(range.min) && response.value <= Number(range.max)) {
+          return { type: "numeric", value: response.value, category: null };
+        }
+      }
+      if (response.type === "category" && response.value === null && typeof response.category === "string" &&
+          boundedOptions(el).some(function (option) { return option.getAttribute("data-category") === response.category; })) {
+        return { type: "category", value: null, category: response.category };
+      }
+      return unansweredResponse();
+    }
+    function boundedResponse(el) {
+      var responseType = el.getAttribute("data-response-type");
+      return normalizeBoundedResponse(el, {
+        type: responseType,
+        value: responseType === "numeric" ? Number(el.getAttribute("data-response-value")) : null,
+        category: responseType === "category" ? el.getAttribute("data-response-category") : null
+      });
+    }
+    function paintBoundedResponse(el) {
+      var response = boundedResponse(el);
+      var range = el.querySelector(".bounded-scenario-control");
+      var label = "Unanswered";
+      boundedOptions(el).forEach(function (option) {
+        option.checked = response.type === "category" ? option.getAttribute("data-category") === response.category :
+          response.type === "numeric" && option.getAttribute("data-numeric-value") === String(response.value);
+        if (response.type === "category" && option.checked) label = option.getAttribute("data-label");
+      });
+      if (response.type === "numeric") {
+        var unit = el.getAttribute("data-unit") || "";
+        if (response.value === 1) unit = unit.replace(/s$/, "");
+        label = (el.getAttribute("data-display-prefix") || "") + response.value + (unit ? " " + unit : "");
+      }
+      el.querySelector(".bounded-scenario-number").textContent = label;
+      range.setAttribute("aria-valuetext", label);
+      range.setAttribute("aria-describedby", el.id + "_response");
+      el.querySelector(".bounded-scenario-number").id = el.id + "_response";
+      el.classList.toggle("is-unanswered", response.type === "unanswered");
+      el.classList.toggle("has-option-response", response.type === "category" || response.value === 0);
+    }
+    function setBoundedResponse(el, response) {
+      response = normalizeBoundedResponse(el, response);
+      el.setAttribute("data-response-type", response.type);
+      el.setAttribute("data-response-value", response.type === "numeric" ? response.value : "");
+      el.setAttribute("data-response-category", response.category || "");
+      var range = el.querySelector(".bounded-scenario-control");
+      range.value = response.type === "numeric" && response.value !== 0 ? response.value :
+        Math.round((Number(range.min) + Number(range.max)) / 2);
+      paintBoundedResponse(el);
+    }
+    Object.assign(boundedBinding, {
+      find: function (scope) { return window.jQuery(scope).find(".bounded-scenario-input"); },
+      initialize: paintBoundedResponse,
+      getValue: boundedResponse,
+      subscribe: function (el, callback) {
+        var node = window.jQuery(el);
+        node.on("input.realiseBounded change.realiseBounded pointerup.realiseBounded", ".bounded-scenario-control", function () {
+          var range = el.querySelector(".bounded-scenario-control");
+          var value = Math.max(Number(range.min), Math.min(Number(range.max), Math.round(Number(range.value))));
+          setBoundedResponse(el, { type: "numeric", value: value, category: null });
+          callback(false);
+        });
+        node.on("change.realiseBounded", ".bounded-scenario-option", function () {
+          var category = this.getAttribute("data-category");
+          setBoundedResponse(el, !this.checked ? unansweredResponse() : category ?
+            { type: "category", value: null, category: category } :
+            { type: "numeric", value: Number(this.getAttribute("data-numeric-value")), category: null });
+          callback(false);
+        });
+        node.on("click.realiseBounded", ".bounded-scenario-clear", function () {
+          setBoundedResponse(el, unansweredResponse());
+          callback(false);
+        });
+        node.on("restored.realiseBounded", function () { callback(false); });
+      },
+      unsubscribe: function (el) { window.jQuery(el).off(".realiseBounded"); },
+      receiveMessage: function (el, data) {
+        setBoundedResponse(el, data.value);
+        window.jQuery(el).trigger("restored.realiseBounded");
+      }
+    });
+    Shiny.inputBindings.register(boundedBinding, "realise.boundedScenario");
+    if (typeof document !== "undefined") {
+      // Capture before Shiny reads the checkbox group so Uncertain never travels
+      // with an eligible category, even on a rapid selection or keyboard edit.
+      document.addEventListener("change", function (event) {
+        var target = event.target;
+        if (!target.matches('input[type="checkbox"]')) return;
+        var group = target.closest(".eligibility-exclusive");
+        if (!group || !target.checked) return;
+        var choices = group.querySelectorAll('input[type="checkbox"]');
+        choices.forEach(function (choice) {
+          if (choice !== target && (target.value === "uncertain" || choice.value === "uncertain")) choice.checked = false;
+        });
+      }, true);
+    }
     Shiny.addCustomMessageHandler("screenShareMode", function (enabled) {
       document.body.classList.toggle("screen-share-mode", Boolean(enabled));
     });

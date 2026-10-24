@@ -68,6 +68,27 @@ previous_sustained_count_session_fixture <- function() {
   data
 }
 
+previous_percentage_session_fixture <- function() {
+  # Reconstruct schema 2.3's original scenario/percentage contract without using
+  # current collection helpers or modifying the immutable historical fixtures.
+  data <- previous_sustained_count_session_fixture()
+  data$metadata$schema_version <- "2.3.0"
+  data$metadata$instrument_revision <- "Conditional sustained-control percentages and consolidated interview export (2026-10-13)"
+  for (index in seq_along(data$products)) {
+    product <- data$products[[index]]
+    for (assessment_index in seq_along(product$outcome_assessments)) {
+      item <- product$outcome_assessments[[assessment_index]]
+      if (identical(item$outcome, "remission")) item$durability_measurement <- list(
+        denominator = item$initial_success$realistic, denominator_status = "valid",
+        denominator_population = "initial_responders_under_realistic_initial_success", unit = "percentage",
+        time_origin = "initial_confirmation_of_viral_control", measurement_definition = "conditional_sustained_art_free_viral_control")
+      product$outcome_assessments[[assessment_index]] <- item
+    }
+    data$products[[index]] <- product
+  }
+  data
+}
+
 make_mock_input <- function(n_products = 3L) {
   input <- list(
     session_code = "EXP-TEST-001",
@@ -107,23 +128,32 @@ make_mock_input <- function(n_products = 3L) {
     input[[paste0(prefix, "immediate_monitoring_other")]] <- paste("Immediate observation for product", product_id)
     input[[paste0(prefix, "long_term_monitoring")]] <- if (product_id == 1L) c("enhanced", "other") else "other"
     input[[paste0(prefix, "long_term_monitoring_other")]] <- paste("Long-term follow-up for product", product_id)
-    for (domain in c("age", "viral_suppression", "cd4", "early_treatment", "pregnancy")) {
-      input[[paste0(prefix, "eligibility_", domain)]] <- paste("Qualified", domain, "judgment for product", product_id)
-    }
+    input[[paste0(prefix, "eligibility_age")]] <- if (product_id == 1L) c("adult_18_65", "over_65") else "adult_18_65"
+    input[[paste0(prefix, "eligibility_viral_suppression")]] <- if (product_id == 1L) c("suppressed", "unsuppressed") else "suppressed"
+    input[[paste0(prefix, "eligibility_pregnancy")]] <- "no"
+    input[[paste0(prefix, "eligibility_other")]] <- paste("Other eligibility for product", product_id)
     input[[paste0(prefix, "inpatient_admissions")]] <- paste(product_id, "planned; another if clinically required")
     input[[paste0(prefix, "outpatient_visits")]] <- paste(product_id * 4, "plus visits as needed")
+    for (question in names(SCENARIO_RESPONSE_QUESTIONS)) for (scenario in SCENARIO_RESPONSE_KEYS) {
+      input[[paste0(prefix, question, "_", scenario)]] <- list(type = "numeric",
+        value = product_id + match(scenario, SCENARIO_RESPONSE_KEYS) - 1L, category = NULL)
+    }
     for (component_code in components) {
       input[[paste0(prefix, "administrations_", component_code)]] <- paste(product_id * 10 + match(component_code, components), "cycles")
       input[[paste0(prefix, "administration_timing_", component_code)]] <- paste("Every", product_id + match(component_code, components), "weeks for 6 weeks")
     }
     for (outcome in c("eradication", "remission")) {
-      input[[paste0(prefix, "initial_", outcome, "_aspirational")]] <- 75 + product_id * 5
-      input[[paste0(prefix, "initial_", outcome, "_realistic")]] <- 35 + product_id * 5
-      for (year in c(1L, 2L, 5L, 10L)) {
-        failure <- product_id * 5 + (match(year, c(1L, 2L, 5L, 10L)) - 1L) * 5
+      input[[paste0(prefix, "initial_", outcome, "_p20")]] <- 20 + product_id * 5
+      input[[paste0(prefix, "initial_", outcome, "_p50")]] <- 35 + product_id * 5
+      input[[paste0(prefix, "initial_", outcome, "_p80")]] <- 75 + product_id * 5
+      for (year in DURABILITY_YEARS) {
+        failure <- product_id * 5 + (match(year, DURABILITY_YEARS) - 1L) * 5
         measure <- if (outcome == "remission") "sustained_" else "failure_"
-        input[[paste0(prefix, measure, outcome, "_", year, "_aspirational")]] <- if (outcome == "remission") 100 - failure else failure
-        input[[paste0(prefix, measure, outcome, "_", year, "_realistic")]] <- if (outcome == "remission") 90 - failure else failure + 10L
+        for (percentile in ESTIMATE_PERCENTILES) {
+          offset <- match(percentile, ESTIMATE_PERCENTILES) - 1L
+          input[[paste0(prefix, measure, outcome, "_", year, "_", percentile)]] <-
+            if (outcome == "remission") 80 - failure + offset * 10 else failure + offset * 5
+        }
       }
     }
   }

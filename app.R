@@ -459,7 +459,7 @@ server <- function(input, output, session) {
       output[[paste0("product_heading_", id)]] <- renderText(paste0("Product ", id))
 
       output[[paste0("remission_denominator_question_", id)]] <- renderUI({
-        remission_denominator_question_ui(input[[paste0("p", id, "_initial_remission_realistic")]])
+        remission_denominator_question_ui(input[[paste0("p", id, "_initial_remission_p50")]])
       })
 
       for (outcome_key in c("eradication", "remission")) {
@@ -472,7 +472,7 @@ server <- function(input, output, session) {
                                                       if (outcome == "remission") assessment$conditional_sustained_control else
                                                         assessment$conditional_failure,
                                                       outcome = outcome,
-                                                      denominator = if (outcome == "remission") assessment$initial_success$realistic else 100)
+                                                      denominator = if (outcome == "remission") assessment$initial_success$p50 else 100)
             messages <- c(validation$errors, validation$warnings)
             if (length(messages)) {
               div(class = "validation-message invalid",
@@ -559,19 +559,21 @@ server <- function(input, output, session) {
       updateCheckboxGroupInput(session, id,
                                choices = EXPERTISE_AREAS[unname(EXPERTISE_AREAS) %in% applies],
                                selected = intersect(as.character(value), applies))
-    } else if (identical(id, "expertise_applies") || grepl("_(minimum_setting|immediate_monitoring|long_term_monitoring)$", id)) {
+    } else if (identical(id, "expertise_applies") || grepl("_(minimum_setting|immediate_monitoring|long_term_monitoring|eligibility_age|eligibility_viral_suppression)$", id)) {
       updateCheckboxGroupInput(session, id, selected = value)
-    } else if (id %in% c("financial_interests", "missing_components")) {
+    } else if (id %in% c("financial_interests", "missing_components") || grepl("_eligibility_pregnancy$", id)) {
       updateRadioButtons(session, id, selected = value)
     } else if (grepl("^product_(outcome|availability)_[1-5]$", id)) {
       updateSelectInput(session, id, selected = value)
-    } else if (grepl("^p[1-5]_(initial_(eradication|remission)_(aspirational|realistic)|(failure_eradication|sustained_remission)_(1|2|5|10)_(aspirational|realistic))$", id)) {
+    } else if (id %in% unlist(lapply(seq_len(APP_CONFIG$maximum_product_count), scenario_response_input_ids), use.names = FALSE)) {
+      session$sendInputMessage(id, list(value = value))
+    } else if (id %in% unlist(lapply(seq_len(APP_CONFIG$maximum_product_count), outcome_draft_input_ids), use.names = FALSE)) {
       number <- safe_number(value)
       session$sendInputMessage(id, list(value = if (is.na(number)) NULL else number))
     } else if (identical(id, "years_experience")) {
       updateNumericInput(session, id, value = safe_number(value))
     } else if (id %in% c("financial_interests_details", "regions_worked", "closing_uncertain", "closing_missing", "closing_other") ||
-               grepl("^(custom_component_description|refinement_description)_|_eligibility_(age|viral_suppression|cd4|early_treatment|pregnancy)$", id)) {
+               grepl("^(custom_component_description|refinement_description)_|_eligibility_other$", id)) {
       updateTextAreaInput(session, id, value = clean_text(value)[1])
     } else {
       updateTextInput(session, id, value = clean_text(value)[1])
@@ -629,42 +631,56 @@ server <- function(input, output, session) {
         durability_rows <- if (sustained_control) assessment$conditional_sustained_control else assessment$conditional_failure
         div(class = "review-outcome",
             tags$dt(if (assessment$outcome == "eradication") "HIV eradication" else "ART-free viral control"),
-            tags$dd(paste0("Initial success out of 100 treated recipients — Aspirational: ",
-                          estimate(assessment$initial_success$aspirational), "; Realistic: ",
-                          estimate(assessment$initial_success$realistic))),
+            tags$dd(paste0("Initial success out of 100 treated recipients — ", paste(vapply(ESTIMATE_PERCENTILES, function(percentile) {
+              paste0(toupper(percentile), ": ", estimate(assessment$initial_success[[percentile]]))
+            }, character(1)), collapse = "; "))),
             if (sustained_control) {
-              denominator <- sustained_control_denominator(assessment$initial_success$realistic)
+              denominator <- sustained_control_denominator(assessment$initial_success$p50)
               tags$dd(if (identical(denominator$status, "required")) {
-                "Sustained-control denominator required: the Realistic initial-success estimate is unanswered."
+                "Sustained-control denominator required: the P50 initial-success estimate is unanswered."
               } else if (identical(denominator$status, "invalid")) {
-                "Sustained-control denominator invalid: review the Realistic initial-success estimate."
+                "Sustained-control denominator invalid: review the P50 initial-success estimate."
               } else if (identical(denominator$status, "undefined")) {
-                "Sustained-control percentages are undefined: the Realistic initial-success estimate is 0."
+                "Sustained-control percentages are undefined: the P50 initial-success estimate is 0."
               } else {
                 paste0("Sustained-control denominator: ", estimate(denominator$value),
-                       " initial responders under the Realistic initial-success scenario; both estimates use this population.")
+                       " initial responders under the P50 initial-success estimate; all three percentiles use this population.")
               })
             },
             lapply(durability_rows, function(row) {
               tags$dd(paste0(if (sustained_control) "Sustained ART-free viral control at " else "Loss by ",
-                            row$followup_years, if (sustained_control) " year(s) — Aspirational (%): " else
-                              " year(s), out of 100 initial responders — Aspirational: ",
-                            estimate(row$aspirational), if (sustained_control) "; Realistic (%): " else "; Realistic: ",
-                            estimate(row$realistic)))
+                            row$followup_years, if (sustained_control) " year(s) — " else
+                              " year(s), out of 100 initial responders — ",
+                            paste(vapply(ESTIMATE_PERCENTILES, function(percentile) {
+                              paste0(toupper(percentile), if (sustained_control) " (%): " else ": ", estimate(row[[percentile]]))
+                            }, character(1)), collapse = "; ")))
             }))
       })
-      historical <- product$historical_durability %||% list()
-      historical_summaries <- lapply(historical$outcome_assessments %||% list(), function(assessment) {
-        sustained_counts <- !is.null(assessment$conditional_sustained_control)
-        rows <- if (sustained_counts) assessment$conditional_sustained_control else assessment$conditional_failure
+      historical_summaries <- lapply(interview_historical_assessments(product), function(record) {
+        assessment <- record$assessment
+        source_schema <- record$source_schema_version %||% "unknown"
+        keys <- interview_estimate_keys(source_schema)
+        show_estimates <- function(values, percentage = FALSE) paste(vapply(keys, function(key) {
+          label <- if (key %in% ESTIMATE_PERCENTILES) toupper(key) else if (key == "aspirational") "Aspirational" else "Realistic"
+          paste0(label, if (percentage) " (%): " else ": ", estimate(values[[key]]))
+        }, character(1)), collapse = "; ")
+        fields <- intersect(c("conditional_sustained_control", "conditional_failure"), names(assessment))
         tagList(
-          tags$dt(paste0("Historical ART-free viral-control durability (source schema ",
-                        historical$source_schema_version %||% "unknown", ")")),
-          tags$dd("Original recorded counts out of 100 initial responders; retained for review under their historical definition."),
-          lapply(rows, function(row) {
-            tags$dd(paste0(if (sustained_counts) "Original sustained-control count at " else "Original cumulative-loss count by ",
-                          row$followup_years, " year(s) — Aspirational: ", estimate(row$aspirational),
-                          "; Realistic: ", estimate(row$realistic)))
+          tags$dt(paste0("Historical ", if (identical(assessment$outcome, "remission")) "ART-free viral control" else "eradication",
+                        " estimates (source schema ", source_schema, ")")),
+          if ("initial_success" %in% names(assessment)) tags$dd(paste0("Original initial success out of 100 treated recipients — ",
+                        show_estimates(assessment$initial_success))),
+          lapply(fields, function(field) {
+            context <- interview_durability_context(assessment, field, source_schema, record$time_origin)
+            percentage <- identical(context$unit, "percentage")
+            tagList(
+              if (percentage) tags$dd(paste0("Original sustained-control denominator: ", estimate(context$denominator),
+                " initial responders; status: ", context$denominator_status, ".")),
+              lapply(assessment[[field]], function(row) tags$dd(paste0(
+                if (percentage) "Original sustained control at " else if (identical(field, "conditional_failure"))
+                  "Original cumulative loss out of 100 initial responders by " else "Original sustained count out of 100 initial responders at ",
+                row$followup_years, " year(s) — ", show_estimates(row, percentage))))
+            )
           })
         )
       })
@@ -687,9 +703,10 @@ server <- function(input, output, session) {
           tags$dt("Immediate post-administration monitoring"),
           tags$dd(response(vapply(as.character(product$delivery$immediate_monitoring),
                                   choice_label, character(1), choices = IMMEDIATE_MONITORING_CHOICES))),
-          tags$dt("Long-term monitoring"),
-          tags$dd(response(vapply(as.character(product$delivery$long_term_monitoring),
-                                  choice_label, character(1), choices = LONG_TERM_MONITORING_CHOICES))),
+          tags$dt("How frequent is follow-up required?"),
+          tags$dd(scenario_triplet_label(product$delivery$followup_frequency, "followup_frequency")),
+          if (identical(product$outcome_code, "R")) tagList(tags$dt("length of ART free control"),
+            tags$dd(scenario_triplet_label(product$art_free_control_length, "art_free_control_length"))),
           assessment_summaries,
           historical_summaries,
           if ("remission" %in% vapply(product$outcome_assessments, function(item) item$outcome, character(1))) {
@@ -697,16 +714,36 @@ server <- function(input, output, session) {
                     tags$dd(response(product$viral_load_threshold)))
           },
           lapply(names(ELIGIBILITY_DOMAIN_LABELS), function(domain) {
-            tagList(tags$dt(ELIGIBILITY_DOMAIN_LABELS[[domain]]), tags$dd(response(product$eligibility[[domain]])))
+            values <- as.character(unlist(product$eligibility[[domain]], use.names = FALSE))
+            labels <- if (domain %in% names(ELIGIBILITY_CHOICES)) vapply(values, choice_label, character(1), choices = ELIGIBILITY_CHOICES[[domain]]) else values
+            tagList(tags$dt(paste("Clinical eligibility:", ELIGIBILITY_DOMAIN_LABELS[[domain]])), tags$dd(response(labels)))
           }),
+          if (!is.null(product$historical_eligibility)) {
+            original_eligibility <- product$historical_eligibility
+            lapply(names(original_eligibility$eligibility), function(domain) tagList(
+              tags$dt(paste0("Historical eligibility (schema ", original_eligibility$source_schema_version, "): ",
+                if (domain %in% names(LEGACY_ELIGIBILITY_DOMAIN_LABELS)) LEGACY_ELIGIBILITY_DOMAIN_LABELS[[domain]] else domain)),
+              tags$dd(response(original_eligibility$eligibility[[domain]]))))
+          },
+          tags$dt("Total Duration of Treatment"),
+          tags$dd(scenario_triplet_label(product$regimen$treatment_duration, "treatment_duration")),
           lapply(product$regimen$component_administrations, function(item) {
             tagList(tags$dt(paste(item$component_code, item$component_name)),
                     tags$dd(paste("Administrations / doses / cycles / rounds:", response(item$number))),
                     tags$dd(paste("Timing / frequency / schedule:", response(item$administration_timing))))
           }),
           tags$dt("Treatment-related healthcare encounters"),
-          tags$dd(paste("Inpatient admissions:", response(product$regimen$inpatient_admissions))),
-          tags$dd(paste("Outpatient treatment visits:", response(product$regimen$outpatient_visits)))
+          tags$dd(paste("Inpatient admissions:", scenario_triplet_label(product$regimen$inpatient_admissions, "inpatient_admissions"))),
+          tags$dd(paste("Outpatient treatment visits:", scenario_triplet_label(product$regimen$outpatient_visits, "outpatient_visits"))),
+          if (!is.null(product$historical_questionnaire_responses)) {
+            original <- product$historical_questionnaire_responses
+            tagList(tags$dt(paste("Historical monitoring and encounters (schema", original$source_schema_version, ")")),
+              tags$dd(paste("Long-term monitoring:", response(vapply(restore_vector(original$delivery$long_term_monitoring),
+                choice_label, character(1), choices = LONG_TERM_MONITORING_CHOICES)))),
+              tags$dd(response(original$delivery$long_term_monitoring_other)),
+              tags$dd(paste("Inpatient admissions:", response(original$regimen$inpatient_admissions))),
+              tags$dd(paste("Outpatient treatment visits:", response(original$regimen$outpatient_visits))))
+          }
         )
       )
     })

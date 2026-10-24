@@ -82,7 +82,7 @@ testthat::test_that("Excel sections present questionnaire order, catalogue prove
       section <- sections[[paste0("Product ", id)]]
       titles <- vapply(section$blocks, function(block) block$title, character(1))
       headers <- c("3.1 Product Construction", "3.2 Intended Cure Outcome and Probabilities",
-        "3.4 Biological Eligibility", "3.5 Delivery and Monitoring", "3.6 Regimen and Component Administration")
+        "3.3 Clinical Eligibility", "3.5 Delivery and Monitoring", "3.6 Regimen and Component Administration")
       positions <- vapply(headers, function(header) {
         matches <- which(titles == header)
         if (length(matches)) matches[[1]] else NA_integer_
@@ -107,16 +107,16 @@ testthat::test_that("Excel sections present questionnaire order, catalogue prove
     for (id in 1:3) {
       text <- excel_test_text(excel_test_grid(path, paste0("Product ", id)))
       product <- data$products[[id]]
-      for (value in c(unlist(product$eligibility), product$delivery$immediate_monitoring_other,
-                      product$delivery$long_term_monitoring_other, product$regimen$inpatient_admissions,
-                      product$regimen$outpatient_visits)) testthat::expect_true(value %in% text, info = value)
+      for (value in c(product$eligibility$other, product$delivery$immediate_monitoring_other))
+        testthat::expect_true(value %in% text, info = value)
+      for (scenario in SCENARIO_RESPONSE_LABELS) testthat::expect_true(scenario %in% text)
       for (row in product$regimen$component_administrations) {
         testthat::expect_true(row$number %in% text)
         testthat::expect_true(row$administration_timing %in% text)
         testthat::expect_true(any(grepl(row$component_code, text, fixed = TRUE)))
       }
       other_products <- setdiff(1:3, id)
-      for (other in other_products) testthat::expect_false(data$products[[other]]$eligibility$age %in% text)
+      for (other in other_products) testthat::expect_false(data$products[[other]]$eligibility$other %in% text)
     }
   })
 })
@@ -138,15 +138,15 @@ testthat::test_that("Excel rejects mixed-session product records and duplicate p
 testthat::test_that("Excel preserves typed adjacent scenario estimates, unanswered values, and complete literal text", {
   with_temporary_directory(function(directory) {
     input <- make_mock_input()
-    input$p1_initial_remission_aspirational <- 83
-    input$p1_initial_remission_realistic <- 17
-    input$p1_sustained_remission_1_aspirational <- 0
-    input$p1_sustained_remission_1_realistic <- NA_real_
-    input$p1_inpatient_admissions <- "Not applicable"
-    input$p1_outpatient_visits <- "0"
+    input$p1_initial_remission_p20 <- 83
+    input$p1_initial_remission_p50 <- 17
+    input$p1_sustained_remission_1_p20 <- 0
+    input$p1_sustained_remission_1_p50 <- NA_real_
+    input$p1_inpatient_admissions_pessimistic <- list(type = "category", value = NULL, category = "more_than_10")
+    input$p1_outpatient_visits_optimistic <- list(type = "numeric", value = 0, category = NULL)
     data <- make_session(input = input)
     literal <- "  =SUM(A1:A2)\nSecond line with commas, quotes \"retained\", and Unicode \u03b1  "
-    data$products[[1]]$eligibility$age <- literal
+    data$products[[1]]$eligibility$other <- literal
     data$products[[1]]$eligibility$cd4 <- "+1+2"
     data$products[[1]]$eligibility$pregnancy <- "@sample"
     data$closing$additional_comments_or_revisions <- "-10+5"
@@ -158,7 +158,7 @@ testthat::test_that("Excel preserves typed adjacent scenario estimates, unanswer
     text <- excel_test_text(grid)
     testthat::expect_true(excel_test_has_pair(grid, 83, 17))
     testthat::expect_true(excel_test_has_pair(grid, 0, "Unanswered"))
-    for (value in c(literal, "+1+2", "@sample", "Not applicable", "0")) testthat::expect_true(value %in% text, info = value)
+    for (value in c(literal, "+1+2", "@sample", "More than 10", "0")) testthat::expect_true(value %in% text, info = value)
     testthat::expect_true("-10+5" %in% excel_test_text(excel_test_grid(path, "Closing")))
     validation_text <- excel_test_text(excel_test_grid(path, "Section 0 & 1"))
     testthat::expect_true("Current instrument validation" %in% validation_text)
@@ -182,9 +182,9 @@ testthat::test_that("Excel keeps current sustained control and historical cumula
     write_interview_workbook(data, path)
     current <- excel_test_grid(path, "Product 1")
     testthat::expect_true(any(grepl("Probability of Sustained ART-Free Viral Control Over Time", excel_test_text(current), fixed = TRUE)))
-    testthat::expect_true(excel_test_has_pair(current, 95, 85))
-    testthat::expect_true("Aspirational (%)" %in% excel_test_text(current))
-    testthat::expect_true("Realistic (%)" %in% excel_test_text(current))
+    testthat::expect_true(excel_test_has_pair(current, 75, 85))
+    testthat::expect_true("P20 - Pessimistic (%)" %in% excel_test_text(current))
+    testthat::expect_true("P50 - Realistic (median) (%)" %in% excel_test_text(current))
     testthat::expect_true(any(grepl("40 initial responders", excel_test_text(current), fixed = TRUE)))
     for (schema in c("2.0.0", "2.1.0", "2.2.0")) {
       old <- if (schema == "2.2.0") previous_sustained_count_session_fixture() else previous_scenario_session_fixture()
@@ -214,22 +214,22 @@ testthat::test_that("Excel keeps current sustained control and historical cumula
   })
 })
 
-testthat::test_that("Excel percent tables use the same product-specific Realistic denominator for both scenarios", {
+testthat::test_that("Excel percent tables use the same product-specific P50 denominator for all three percentiles", {
   with_temporary_directory(function(directory) {
     input <- make_mock_input()
     input$product_outcome_2 <- "R"
-    input$p1_initial_remission_aspirational <- 90
-    input$p1_initial_remission_realistic <- 30
-    input$p2_initial_remission_aspirational <- 80
-    input$p2_initial_remission_realistic <- 70
+    input$p1_initial_remission_p20 <- 90
+    input$p1_initial_remission_p50 <- 30
+    input$p2_initial_remission_p20 <- 80
+    input$p2_initial_remission_p50 <- 70
     data <- make_session(input = input)
     path <- file.path(directory, "percentage-denominators.xlsx")
     write_interview_workbook(data, path)
     for (id in 1:2) {
       section <- interview_workbook_sections(data)[[paste0("Product ", id)]]
-      blocks <- section$blocks[vapply(section$blocks, function(block) grepl("3.2.3", block$title, fixed = TRUE), logical(1))]
+      blocks <- section$blocks[vapply(section$blocks, function(block) grepl("3.2.4", block$title, fixed = TRUE), logical(1))]
       testthat::expect_length(blocks, 1L)
-      testthat::expect_equal(blocks[[1]]$columns[2:3], c("Aspirational (%)", "Realistic (%)"))
+      testthat::expect_equal(blocks[[1]]$columns[2:3], c("P20 - Pessimistic (%)", "P50 - Realistic (median) (%)"))
       text <- excel_test_text(excel_test_grid(path, paste0("Product ", id)))
       testthat::expect_true(any(grepl(paste(c(30, 70)[[id]], "initial responders"), text, fixed = TRUE)))
       testthat::expect_false(any(grepl(paste(c(90, 80)[[id]], "initial responders"), text, fixed = TRUE)))
@@ -264,5 +264,76 @@ testthat::test_that("hidden Excel source retains inactive drafts, retired fields
     testthat::expect_false("Inactive administration text" %in% product)
     metadata <- excel_test_text(excel_test_grid(path, "Section 0 & 1"))
     testthat::expect_false("Recovery of historical ART-free viral-control estimates" %in% metadata)
+  })
+})
+
+testthat::test_that("scenario workbook rows retain numeric, category, unanswered and explicit zero responses", {
+  with_temporary_directory(function(directory) {
+    data <- make_session()
+    numeric <- function(value) list(type = "numeric", value = value, category = NULL)
+    category <- function(value) list(type = "category", value = NULL, category = value)
+    data$products[[1]]$art_free_control_length <- list(pessimistic = category("less_than_1"),
+      realistic = numeric(7), optimistic = category("more_than_20"))
+    data$products[[1]]$delivery$followup_frequency <- list(pessimistic = numeric(1),
+      realistic = unanswered_scenario_response(), optimistic = category("more_than_12"))
+    data$products[[1]]$regimen$inpatient_admissions <- list(pessimistic = category("more_than_10"),
+      realistic = numeric(2), optimistic = numeric(0))
+    data$products[[1]]$regimen$outpatient_visits <- list(pessimistic = numeric(10),
+      realistic = numeric(4), optimistic = unanswered_scenario_response())
+    original <- serialize(data, NULL)
+    sections <- interview_workbook_sections(data)
+    titles <- vapply(sections[["Product 1"]]$blocks, function(block) block$title, character(1))
+    testthat::expect_true(match("3.2.3 length of ART free control", titles) <
+      match("3.2.4 Probability of Sustained ART-Free Viral Control Over Time", titles))
+    eradication_titles <- vapply(sections[["Product 2"]]$blocks, function(block) block$title, character(1))
+    testthat::expect_false("3.2.3 length of ART free control" %in% eradication_titles)
+    shallow <- data
+    shallow$products[[1]]$outcome_assessments <- NULL
+    shallow_titles <- vapply(interview_workbook_sections(shallow)[["Product 1"]]$blocks, function(block) block$title, character(1))
+    testthat::expect_true("3.2.3 length of ART free control" %in% shallow_titles)
+    path <- file.path(directory, "scenario-responses.xlsx")
+    write_interview_workbook(data, path)
+    grid <- excel_test_grid(path, "Product 1")
+    text <- excel_test_text(grid)
+    for (value in c("Pessimistic", "Realistic", "Optimistic", "Less than 1 year", "More than 20 years",
+        "More than 12 months", "More than 10", "Unanswered", "numeric", "category", "unanswered"))
+      testthat::expect_true(value %in% text, info = value)
+    testthat::expect_true(excel_test_has_pair(grid, 0, "admissions"))
+    testthat::expect_true(excel_test_has_pair(grid, 7, "years"))
+    testthat::expect_equal(excel_test_source(path), excel_test_json_source(data))
+    testthat::expect_equal(serialize(data, NULL), original)
+  })
+})
+
+testthat::test_that("schema 2.4 workbook keeps percentile and eligibility meanings with readable retired questions", {
+  with_temporary_directory(function(directory) {
+    old <- make_session()
+    old$metadata$schema_version <- "2.4.0"
+    old$products[[1]]$delivery$long_term_monitoring <- c("enhanced", "other")
+    old$products[[1]]$delivery$long_term_monitoring_other <- "Original monitoring text, retained exactly"
+    old$products[[1]]$regimen$inpatient_admissions <- "2 planned, another if needed"
+    old$products[[1]]$regimen$outpatient_visits <- "20 plus visits as needed"
+    for (id in seq_along(old$products)) {
+      old$products[[id]]$art_free_control_length <- NULL
+      old$products[[id]]$delivery$followup_frequency <- NULL
+    }
+    original <- serialize(old, NULL)
+    path <- file.path(directory, "schema-2.4.xlsx")
+    write_interview_workbook(old, path)
+    text <- excel_test_text(excel_test_grid(path, "Product 1"))
+    for (value in c("3.2.3 Probability of Sustained ART-Free Viral Control Over Time", "P20 - Pessimistic (%)",
+        "3.3 Clinical Eligibility", "Original monitoring text, retained exactly", "2 planned, another if needed",
+        "20 plus visits as needed")) testthat::expect_true(value %in% text, info = value)
+    testthat::expect_false("3.2.3 length of ART free control" %in% text)
+    testthat::expect_equal(excel_test_source(path), excel_test_json_source(old))
+    testthat::expect_equal(serialize(old, NULL), original)
+    restored <- as_revised_session_data(old)
+    path <- file.path(directory, "restored-schema-2.4.xlsx")
+    write_interview_workbook(restored, path)
+    restored_text <- excel_test_text(excel_test_grid(path, "Product 1"))
+    for (value in c("Historical long-term monitoring from schema 2.4.0", "Original monitoring text, retained exactly",
+        "Historical treatment-related healthcare encounters from schema 2.4.0", "2 planned, another if needed",
+        "20 plus visits as needed")) testthat::expect_true(value %in% restored_text, info = value)
+    testthat::expect_equal(excel_test_source(path)$legacy_session, excel_test_json_source(old))
   })
 })

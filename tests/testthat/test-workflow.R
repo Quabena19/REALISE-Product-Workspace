@@ -16,11 +16,11 @@ testthat::test_that("application constructs all active sections and removes reti
   testthat::expect_s3_class(loaded$app, "shiny.appobj")
   html <- htmltools::renderTags(loaded$environment$ui)$html
   for (id in 1:5) {
-    for (field in c("minimum_setting", "outpatient_visits", "eligibility_cd4", "initial_eradication_aspirational", "sustained_remission_10_realistic", "viral_load_threshold")) {
+    for (field in c("minimum_setting", "outpatient_visits_pessimistic", "eligibility_other", "initial_eradication_p20", "sustained_remission_20_p80", "viral_load_threshold")) {
       testthat::expect_match(html, paste0('id="p', id, '_', field, '"'), fixed = TRUE)
     }
   }
-  for (retired in c('id="component_expertise"', 'id="other_component_expertise"', "Q3.", 'id="product_label_', "assessment_point_", "_remission_success_type", "_remission_success_duration", "_biological_eligibility", "_prob_eradication_p", "_prob_remission_p", "P50", "P95", "Contemporary ART")) {
+  for (retired in c('id="component_expertise"', 'id="other_component_expertise"', "Q3.", 'id="product_label_', "assessment_point_", "_remission_success_type", "_remission_success_duration", "_biological_eligibility", "_prob_eradication_p", "_prob_remission_p", "P95", "Contemporary ART")) {
     testthat::expect_false(grepl(retired, html, fixed = TRUE), info = retired)
   }
   for (tab in c("start", "profile", "components", "products", "review")) testthat::expect_match(html, paste0('data-value="', tab, '"'), fixed = TRUE)
@@ -58,7 +58,7 @@ testthat::test_that("six numbered product subsections appear in the specified se
   loaded <- load_test_app()
   html <- htmltools::renderTags(loaded$environment$ui)$html
   product <- htmltools::renderTags(loaded$environment$product_editor_ui(1L))$html
-  headers <- c("3.1 Components", "3.2 Intended Outcome and Efficacy/Durability", "3.3 Biological Eligibility",
+  headers <- c("3.1 Components", "3.2 Intended Outcome and Efficacy/Durability", "3.3 Clinical Eligibility",
                "3.4 Clinical Availability", "3.5 Delivery Setting and Monitoring", "3.6 Regimen Characterization")
   positions <- vapply(headers, function(header) regexpr(header, product, fixed = TRUE)[[1]], integer(1))
   testthat::expect_true(all(positions > 0))
@@ -70,14 +70,14 @@ testthat::test_that("six numbered product subsections appear in the specified se
 testthat::test_that("outcome blocks explain distinct denominators and follow-up counts for each selected outcome", {
   loaded <- load_test_app()
   html <- htmltools::renderTags(loaded$environment$product_editor_ui(1L))$html
-  for (wording in c("3.2.2 Probability of Initially Achieving the Intended Cure Outcome", "3.2.3 Probability of Losing the Intended Cure Outcome Over Time", "3.2.3 Probability of Sustained ART-Free Viral Control Over Time", "100 treated recipients", "100 initial responders", "total number who have lost the outcome by that time", "Aspirational (%)", "Realistic (%)")) {
+  for (wording in c("3.2.2 Probability of Initially Achieving the Intended Cure Outcome", "3.2.3 Probability of Losing the Intended Cure Outcome Over Time", "3.2.4 Probability of Sustained ART-Free Viral Control Over Time", "3.2.3 length of ART free control", "100 treated recipients", "100 initial responders", "total number who have lost the outcome by that time", "P20 — Pessimistic (%)", "P50 — Realistic (median) (%)", "P80 — Optimistic (%)")) {
     testthat::expect_match(html, wording, fixed = TRUE)
   }
   for (outcome in c("eradication", "remission")) {
-    for (scenario in c("aspirational", "realistic")) {
+    for (scenario in ESTIMATE_PERCENTILES) {
       testthat::expect_match(html, paste0('id="p1_initial_', outcome, '_', scenario, '"'), fixed = TRUE)
       measure <- if (outcome == "remission") "sustained_" else "failure_"
-      for (year in c(1, 2, 5, 10)) testthat::expect_match(html, paste0('id="p1_', measure, outcome, '_', year, '_', scenario, '"'), fixed = TRUE)
+      for (year in c(1, 2, 5, 10, 20)) testthat::expect_match(html, paste0('id="p1_', measure, outcome, '_', year, '_', scenario, '"'), fixed = TRUE)
     }
   }
   testthat::expect_match(html, "input.product_outcome_1 == &#39;E&#39;", fixed = TRUE)
@@ -86,9 +86,9 @@ testthat::test_that("outcome blocks explain distinct denominators and follow-up 
   testthat::expect_match(html, 'min="0"', fixed = TRUE)
   testthat::expect_match(html, 'max="100"', fixed = TRUE)
   testthat::expect_match(html, 'step="5"', fixed = TRUE)
-  testthat::expect_equal(length(gregexpr('data-answered="false"', html, fixed = TRUE)[[1]]), 20L)
-  testthat::expect_equal(length(gregexpr('aria-valuetext="Unanswered"', html, fixed = TRUE)[[1]]), 20L)
-  testthat::expect_false(grepl("P5", html, fixed = TRUE))
+  testthat::expect_equal(length(gregexpr('data-answered="false"', html, fixed = TRUE)[[1]]), 36L)
+  testthat::expect_equal(length(gregexpr('aria-valuetext="Unanswered"', html, fixed = TRUE)[[1]]), 51L)
+  testthat::expect_false(grepl("P5 —", html, fixed = TRUE))
 })
 
 testthat::test_that("viral load threshold is free text, conditional only on viral control, and precedes probabilities", {
@@ -116,13 +116,13 @@ testthat::test_that("viral load threshold is free text, conditional only on vira
 
 testthat::test_that("sustained-control wording and labels appear only in the viral-control outcome block", {
   loaded <- load_test_app()
-  heading <- "3.2.3 Probability of Sustained ART-Free Viral Control Over Time"
+  heading <- "3.2.4 Probability of Sustained ART-Free Viral Control Over Time"
   copy <- c(
-    "Based on your Realistic estimate in Section 3.2.2, ",
+    "Based on your P50 (Realistic/median) estimate in Section 3.2.2, ",
     "30 out of 100 treated individuals", "30 initial responders",
     "For these estimates, follow-up time is measured from initial confirmation of viral control.",
-    "The percentage expected to maintain ART-free viral control under optimistic but scientifically plausible conditions.",
-    "Your best estimate of the percentage expected to maintain ART-free viral control under realistic conditions.",
+    "All three percentiles use the same P50 initial-responder population.",
+    "A 20% chance that the underlying value is at or below this estimate.",
     "Each estimate represents the percentage of initial responders who have maintained uninterrupted ART-free viral control through that time point, not the percentage who lose control during that particular year."
   )
   for (id in 1:5) {
@@ -132,8 +132,8 @@ testthat::test_that("sustained-control wording and labels appear only in the vir
     remission <- htmltools::renderTags(loaded$environment$outcome_assessment_ui(id, "remission", "ART-free viral control"))$html
     question <- htmltools::renderTags(loaded$environment$remission_denominator_question_ui(30))$html
     for (text in copy) testthat::expect_match(question, text, fixed = TRUE)
-    testthat::expect_match(remission, "Aspirational (%)", fixed = TRUE)
-    testthat::expect_match(remission, "Realistic (%)", fixed = TRUE)
+    testthat::expect_match(remission, "P20 — Pessimistic (%)", fixed = TRUE)
+    testthat::expect_match(remission, "P50 — Realistic (median) (%)", fixed = TRUE)
     testthat::expect_match(remission, 'data-unit="percentage"', fixed = TRUE)
     testthat::expect_match(remission, paste0('id="remission_denominator_question_', id, '"'), fixed = TRUE)
     testthat::expect_false(grepl("loss of ART-free viral control|failure_remission|Probability of Losing", remission))
@@ -143,35 +143,37 @@ testthat::test_that("sustained-control wording and labels appear only in the vir
   }
 })
 
-testthat::test_that("retired duration questions are removed while eligibility and remaining regimen fields accept text", {
+testthat::test_that("categorical clinical eligibility and component administration text remain alongside scenario encounters", {
   loaded <- load_test_app()
   html <- htmltools::renderTags(loaded$environment$product_editor_ui(1L))$html
   for (removed in c("remission_duration_category", "regimen_duration_value", "regimen_duration_unit", "Expected Length of ART-Free Viral Control", "Total Regimen Duration")) {
     testthat::expect_false(grepl(removed, html, fixed = TRUE), info = removed)
   }
-  for (domain in c("age", "viral_suppression", "cd4", "early_treatment", "pregnancy")) {
-    testthat::expect_match(html, paste0('textarea id="p1_eligibility_', domain, '"'), fixed = TRUE)
+  for (domain in c("age", "viral_suppression")) {
+    testthat::expect_match(html, paste0('type="checkbox" name="p1_eligibility_', domain, '"'), fixed = TRUE)
   }
-  testthat::expect_match(html, "No relevant restriction", fixed = TRUE)
-  testthat::expect_match(html, "Unable to judge", fixed = TRUE)
-  for (field in c("inpatient_admissions", "outpatient_visits", "administrations_A")) {
-    testthat::expect_match(html, paste0('id="p1_', field, '" type="text"'), fixed = TRUE)
-  }
+  testthat::expect_match(html, 'type="radio" name="p1_eligibility_pregnancy"', fixed = TRUE)
+  testthat::expect_match(html, 'textarea id="p1_eligibility_other"', fixed = TRUE)
+  testthat::expect_match(html, "Would people who are pregnant or desire pregnancy be eligible?", fixed = TRUE)
+  testthat::expect_match(html, "Who is likely to be eligible?", fixed = TRUE)
+  testthat::expect_false(grepl("eligibility_cd4|eligibility_early_treatment|No relevant restriction", html))
+  testthat::expect_match(html, 'id="p1_administrations_A" type="text"', fixed = TRUE)
+  for (field in c("inpatient_admissions", "outpatient_visits")) for (scenario in SCENARIO_RESPONSE_KEYS)
+    testthat::expect_match(html, paste0('id="p1_', field, '_', scenario, '"'), fixed = TRUE)
 })
 
 testthat::test_that("unchanged delivery and monitoring choices remain multiselect with Other dependencies", {
   loaded <- load_test_app()
   html <- htmltools::renderTags(loaded$environment$product_editor_ui(1L))$html
-  choices <- list(minimum_setting = MINIMUM_SETTING_CHOICES, immediate_monitoring = IMMEDIATE_MONITORING_CHOICES,
-                  long_term_monitoring = LONG_TERM_MONITORING_CHOICES)
+  choices <- list(minimum_setting = MINIMUM_SETTING_CHOICES, immediate_monitoring = IMMEDIATE_MONITORING_CHOICES)
   for (field in names(choices)) {
     checkbox <- paste0('<input type="checkbox" name="p1_', field, '"')
     testthat::expect_equal(length(gregexpr(checkbox, html, fixed = TRUE)[[1]]), length(choices[[field]]))
     for (code in unname(choices[[field]])) testthat::expect_match(html, paste0(checkbox, ' value="', code, '"'), fixed = TRUE)
   }
-  for (field in c("immediate_monitoring", "long_term_monitoring")) testthat::expect_match(html, paste0("input.p1_", field, ".indexOf(&#39;other&#39;)"), fixed = TRUE)
+  for (field in "immediate_monitoring") testthat::expect_match(html, paste0("input.p1_", field, ".indexOf(&#39;other&#39;)"), fixed = TRUE)
   testthat::expect_equal(choice_label("routine", LONG_TERM_MONITORING_CHOICES), "Routine HIV follow-up")
-  testthat::expect_match(html, "Routine HIV follow-up", fixed = TRUE)
+  testthat::expect_match(html, "How frequent is follow-up required?", fixed = TRUE)
   testthat::expect_false(grepl("Routine HIV follow-up only", html, fixed = TRUE))
   for (code in c("A", "J", "L", "N")) {
     testthat::expect_match(html, paste0("input.product_components_1.indexOf(&#39;", code, "&#39;)"), fixed = TRUE)
@@ -234,7 +236,14 @@ testthat::test_that("section/product switching and outcome editing preserve inde
     loaded$environment$APP_CONFIG$local_data_directory <- directory
     shiny::testServer(loaded$environment$server, {
       session$flushReact()
-      do.call(session$setInputs, make_mock_input())
+      autosave_input <- make_mock_input()
+      autosave_input$p1_inpatient_admissions_pessimistic <- list(type = "numeric", value = 0, category = NULL)
+      autosave_input$p1_outpatient_visits_realistic <- list(type = "category", value = NULL, category = "more_than_10")
+      autosave_input$p1_treatment_duration_pessimistic <- list(type = "category", value = NULL, category = "above_12_months")
+      autosave_input$p1_treatment_duration_realistic <- list(type = "numeric", value = 1, category = NULL)
+      autosave_input$p1_treatment_duration_optimistic <- list(type = "category", value = NULL, category = "below_1_month")
+      autosave_input$p1_followup_frequency_optimistic <- unanswered_scenario_response()
+      do.call(session$setInputs, autosave_input)
       before <- current_session()
       for (tab in c("start", "profile", "components", "products", "review", "products")) session$setInputs(main_nav = tab)
       for (id in c(2, 3, 1)) do.call(session$setInputs, stats::setNames(list(id), paste0("select_product_", id)))
@@ -242,22 +251,22 @@ testthat::test_that("section/product switching and outcome editing preserve inde
       testthat::expect_equal(current_session()$products, before$products)
       review <- output$review_products$html
       testthat::expect_match(review, "Sustained ART-free viral control at 1 year(s)", fixed = TRUE)
-      testthat::expect_match(review, "Aspirational (%): 95; Realistic (%): 85", fixed = TRUE)
-      testthat::expect_match(review, "40 initial responders under the Realistic initial-success scenario", fixed = TRUE)
+      for (percentile in c("P20", "P50", "P80")) testthat::expect_match(review, paste0(percentile, " (%): "), fixed = TRUE)
+      testthat::expect_match(review, "40 initial responders under the P50 initial-success estimate", fixed = TRUE)
       testthat::expect_match(review, "Loss by 1 year(s), out of 100 initial responders", fixed = TRUE)
       testthat::expect_false(grepl("Expected Length of ART-Free Viral Control|remission duration|Total Regimen Duration", review))
-      session$setInputs(p1_initial_remission_aspirational = 90, p1_administrations_A = "Three courses",
-                        p1_eligibility_cd4 = "Consider at least 350 cells/uL",
+      session$setInputs(p1_initial_remission_p80 = 90, p1_administrations_A = "Three courses",
+                        p1_eligibility_other = "Consider at least 350 cells/uL",
                         p1_immediate_monitoring = c("same_day", "overnight"))
       after <- current_session()
-      testthat::expect_equal(after$products[[1]]$outcome_assessments[[1]]$initial_success$aspirational, 90)
-      testthat::expect_equal(after$products[[1]]$eligibility$cd4, "Consider at least 350 cells/uL")
+      testthat::expect_equal(after$products[[1]]$outcome_assessments[[1]]$initial_success$p80, 90)
+      testthat::expect_equal(after$products[[1]]$eligibility$other, "Consider at least 350 cells/uL")
       testthat::expect_equal(after$products[[2]], before$products[[2]])
       testthat::expect_equal(after$products[[3]], before$products[[3]])
       session$setInputs(product_outcome_1 = "U")
       testthat::expect_length(current_session()$products[[1]]$outcome_assessments, 0L)
       session$setInputs(product_outcome_1 = "R")
-      testthat::expect_equal(current_session()$products[[1]]$outcome_assessments[[1]]$initial_success$aspirational, 90)
+      testthat::expect_equal(current_session()$products[[1]]$outcome_assessments[[1]]$initial_success$p80, 90)
       testthat::expect_match(output$product_ribbon$html, "P1", fixed = TRUE)
       testthat::expect_match(output$product_components_ui_1$html, "Expert-added component", fixed = TRUE)
       testthat::expect_false(grepl('value="K"', output$product_components_ui_1$html, fixed = TRUE))
@@ -278,7 +287,13 @@ testthat::test_that("server manual save and local autosave use revised data whil
     }, add = TRUE)
     shiny::testServer(loaded$environment$server, {
       session$flushReact()
-      do.call(session$setInputs, make_mock_input())
+      autosave_input <- make_mock_input()
+      autosave_input$p1_inpatient_admissions_pessimistic <- list(type = "numeric", value = 0, category = NULL)
+      autosave_input$p1_outpatient_visits_realistic <- list(type = "category", value = NULL, category = "more_than_10")
+      autosave_input$p1_treatment_duration_pessimistic <- list(type = "category", value = NULL, category = "above_12_months")
+      autosave_input$p1_treatment_duration_realistic <- list(type = "numeric", value = 1, category = NULL)
+      autosave_input$p1_treatment_duration_optimistic <- list(type = "category", value = NULL, category = "below_1_month")
+      do.call(session$setInputs, autosave_input)
       session$setInputs(select_product_1 = 1, next_product = 1)
       testthat::expect_equal(active_product(), 2L)
       session$setInputs(next_product = 2)
@@ -287,17 +302,84 @@ testthat::test_that("server manual save and local autosave use revised data whil
       testthat::expect_true(file.exists(file.path(last_saved(), "session.json")))
       testthat::expect_true(file.exists(file.path(last_saved(), interview_workbook_filename(current_session()))))
       saved <- jsonlite::read_json(file.path(last_saved(), "session.json"))
-      testthat::expect_equal(saved$products[[1]]$regimen$outpatient_visits, "4 plus visits as needed")
+      testthat::expect_equal(saved$products[[1]]$regimen$outpatient_visits$realistic, autosave_input$p1_outpatient_visits_realistic)
+      testthat::expect_equal(saved$products[[1]]$regimen$inpatient_admissions$pessimistic, autosave_input$p1_inpatient_admissions_pessimistic)
+      for (scenario in SCENARIO_RESPONSE_KEYS) testthat::expect_equal(saved$products[[1]]$regimen$treatment_duration[[scenario]],
+        autosave_input[[paste0("p1_treatment_duration_", scenario)]])
       testthat::expect_equal(current_validation()$status, "ready")
+      session$setInputs(p1_followup_frequency_optimistic = unanswered_scenario_response(),
+        p1_treatment_duration_optimistic = unanswered_scenario_response())
       session$elapse(loaded$environment$APP_CONFIG$autosave_seconds * 1000 + 1)
       session$flushReact()
       autosave <- file.path(directory, "autosave", "EXP-TEST-001_autosave.json")
       testthat::expect_true(file.exists(autosave))
-      testthat::expect_equal(read_session_for_restore(autosave)$input_values$p1_initial_remission_realistic, 40)
-      session$setInputs(p1_initial_remission_realistic = 95, main_nav = "products")
+      testthat::expect_equal(read_session_for_restore(autosave)$input_values$p1_initial_remission_p50, 40)
+      autosave_values <- read_session_for_restore(autosave)$input_values
+      testthat::expect_equal(autosave_values$p1_inpatient_admissions_pessimistic, autosave_input$p1_inpatient_admissions_pessimistic)
+      testthat::expect_equal(autosave_values$p1_outpatient_visits_realistic, autosave_input$p1_outpatient_visits_realistic)
+      testthat::expect_equal(autosave_values$p1_followup_frequency_optimistic, unanswered_scenario_response())
+      for (scenario in c("pessimistic", "realistic")) testthat::expect_equal(
+        autosave_values[[paste0("p1_treatment_duration_", scenario)]], autosave_input[[paste0("p1_treatment_duration_", scenario)]])
+      testthat::expect_equal(autosave_values$p1_treatment_duration_optimistic, unanswered_scenario_response())
+      session$setInputs(p1_initial_remission_p50 = 95, main_nav = "products")
       testthat::expect_equal(current_validation()$status, "warnings")
       session$setInputs(save_checkpoint = 2)
       testthat::expect_true(file.exists(file.path(last_saved(), "session.json")))
+    })
+  })
+})
+
+testthat::test_that("P50 updates only its product denominator without rescaling percentile drafts", {
+  with_temporary_directory(function(directory) {
+    loaded <- load_test_app()
+    loaded$environment$APP_CONFIG$local_data_directory <- directory
+    shiny::testServer(loaded$environment$server, {
+      session$flushReact()
+      do.call(session$setInputs, make_mock_input())
+      before <- current_session()
+      session$setInputs(p1_initial_remission_p50 = 70)
+      after <- current_session()
+      first <- after$products[[1]]$outcome_assessments[[1]]
+      testthat::expect_equal(first$durability_measurement$denominator, 70)
+      testthat::expect_equal(first$conditional_sustained_control,
+                            before$products[[1]]$outcome_assessments[[1]]$conditional_sustained_control)
+      testthat::expect_equal(after$products[[2]], before$products[[2]])
+      testthat::expect_match(output$remission_denominator_question_1$html, "70 initial responders", fixed = TRUE)
+      session$setInputs(p1_initial_remission_p50 = 0)
+      testthat::expect_equal(current_session()$products[[1]]$outcome_assessments[[1]]$durability_measurement$denominator_status, "undefined")
+      testthat::expect_equal(current_session()$products[[1]]$outcome_assessments[[1]]$conditional_sustained_control,
+                            first$conditional_sustained_control)
+      session$setInputs(main_nav = "review")
+      testthat::expect_match(output$review_products$html, "percentages are undefined", fixed = TRUE)
+    })
+  })
+})
+
+testthat::test_that("review preserves distinct archived judgments and their percentage meaning", {
+  with_temporary_directory(function(directory) {
+    loaded <- load_test_app()
+    loaded$environment$APP_CONFIG$local_data_directory <- directory
+    source <- make_session()
+    original <- previous_percentage_session_fixture()$products[[1]]$outcome_assessments[[1]]
+    original$conditional_sustained_control[[1]]$aspirational <- 40
+    archive <- list(source_schema_version = "2.3.0", session_code = source$metadata$session_code,
+                    outcome_assessments = list(original))
+    source$products[[1]]$historical_outcome_assessments <- archive
+    archive$outcome_assessments[[1]]$conditional_sustained_control[[1]]$aspirational <- 50
+    source$products[[1]]$historical_durability <- archive
+    source$products[[1]]$historical_eligibility <- list(source_schema_version = "2.3.0",
+      session_code = source$metadata$session_code, eligibility = list(cd4 = "Original CD4 qualification"))
+    shiny::testServer(loaded$environment$server, {
+      session$flushReact()
+      do.call(session$setInputs, make_mock_input())
+      legacy_session(source)
+      session$flushReact()
+      review <- output$review_products$html
+      testthat::expect_match(review, "Aspirational (%): 40", fixed = TRUE)
+      testthat::expect_match(review, "Aspirational (%): 50", fixed = TRUE)
+      testthat::expect_match(review, "Original sustained-control denominator:", fixed = TRUE)
+      testthat::expect_match(review, "Original CD4 qualification", fixed = TRUE)
+      testthat::expect_false(grepl("Original sustained count out of 100 initial responders", review, fixed = TRUE))
     })
   })
 })

@@ -1,8 +1,8 @@
 APP_CONFIG <- list(
   app_title = "REALISE Product Workspace",
-  app_version = "0.4.0",
-  schema_version = "2.3.0",
-  instrument_revision = "Conditional sustained-control percentages and consolidated interview export (2026-10-13)",
+  app_version = "0.5.0",
+  schema_version = "2.5.0",
+  instrument_revision = "Scenario-specific control length, follow-up, encounters and total treatment duration (2026-10-23)",
   default_product_count = 3L,
   minimum_product_target = 3L,
   maximum_product_count = 5L,

@@ -1,21 +1,79 @@
-# Restore editable responses without converting earlier remission counts/losses
-# into the newly elicited conditional percentages. Historical records stay exact.
+# Restore compatible responses without inferring percentiles or categorical
+# eligibility from earlier questions. Complete historical records stay exact.
 is_legacy_session <- function(data) {
-  !clean_text(data$metadata$schema_version)[1] %in% c("2.0.0", "2.1.0", "2.2.0", "2.3.0")
+  !clean_text(data$metadata$schema_version)[1] %in% c("2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0")
+}
+
+is_percentile_session <- function(data) {
+  is_percentile_schema(data$metadata$schema_version)
+}
+
+# Invalid numeric values remain recoverable as drafts. A malformed JSON shape or
+# nonnumeric source additionally needs its complete source record preserved.
+has_unrestorable_estimate_source <- function(data) {
+  malformed <- function(value) {
+    !is.null(value) && length(value) > 0L &&
+      (length(value) != 1L || !is.numeric(value) || is.list(value))
+  }
+  for (product in data$products %||% list()) {
+    ids <- outcome_draft_input_ids(product$product_id)
+    for (id in intersect(names(product$input_state), ids)) {
+      if (malformed(product$input_state[[id]])) return(TRUE)
+    }
+    for (assessment in product$outcome_assessments %||% list()) {
+      for (percentile in c("p20", "p50", "p80")) {
+        if (malformed(assessment$initial_success[[percentile]])) return(TRUE)
+        for (field in c("conditional_failure", "conditional_sustained_control")) {
+          for (row in assessment[[field]] %||% list()) if (malformed(row[[percentile]])) return(TRUE)
+        }
+      }
+    }
+  }
+  FALSE
 }
 
 requires_session_archive <- function(data) {
   !identical(clean_text(data$metadata$schema_version)[1], APP_CONFIG$schema_version) ||
-    any(vapply(data$products, function(product) isTRUE(product$estimate_both), logical(1)))
+    any(vapply(data$products, function(product) isTRUE(product$estimate_both), logical(1))) ||
+    length(setdiff(c(restore_vector(data$expert_profile$expertise_areas),
+                     restore_vector(data$expert_profile$primary_expertise_areas)), unname(EXPERTISE_AREAS))) > 0L ||
+    (is_percentile_session(data) && has_unrestorable_estimate_source(data)) ||
+    (is_scenario_response_schema(data$metadata$schema_version) && has_unrestorable_scenario_source(data))
+}
+
+has_unrestorable_scenario_source <- function(data) {
+  for (product in data$products %||% list()) {
+    for (question in names(SCENARIO_RESPONSE_QUESTIONS)) {
+      triplet <- product_scenario_responses(product, question)
+      # Treatment duration is an additive field; earlier 2.5 saves omit it.
+      required <- question != "treatment_duration" &&
+        (question != "art_free_control_length" || identical(product$outcome_code, "R"))
+      if ((required || !is.null(triplet)) && !is_scenario_triplet(triplet)) return(TRUE)
+      if (is.list(triplet)) for (scenario in SCENARIO_RESPONSE_KEYS)
+        if (length(validate_scenario_response(triplet[[scenario]], question))) return(TRUE)
+      for (scenario in SCENARIO_RESPONSE_KEYS) {
+        id <- paste0("p", product$product_id, "_", question, "_", scenario)
+        if (length(validate_scenario_response(product$input_state[[id]], question))) return(TRUE)
+      }
+    }
+  }
+  FALSE
 }
 
 restore_vector <- function(value) {
   if (is.null(value)) character(0) else as.character(unlist(value, use.names = FALSE))
 }
 
+restore_numeric_estimate <- function(value) {
+  # Do not turn a Boolean, numeric-looking string or array into an observation.
+  # Its original representation is retained in the complete source archive.
+  if (!is.numeric(value) || length(value) != 1L || is.list(value)) return(NA_real_)
+  safe_number(value)
+}
+
 session_to_input_values <- function(data) {
   legacy <- is_legacy_session(data)
-  percentage_schema <- identical(clean_text(data$metadata$schema_version)[1], "2.3.0")
+  percentile_schema <- is_percentile_session(data)
   legacy_component_codes <- clean_text(data$metadata$schema_version)[1] %in% c("1.0.0", "1.1.0")
   profile <- data$expert_profile
   metadata <- data$metadata
@@ -26,8 +84,9 @@ session_to_input_values <- function(data) {
     facilitator_initials = clean_text(metadata$facilitator_initials)[1],
     financial_interests = clean_text(data$opening$financial_interests)[1],
     financial_interests_details = clean_text(data$opening$financial_interests_details)[1],
-    expertise_applies = restore_vector(profile$expertise_areas),
-    expertise_primary = restore_vector(profile$primary_expertise_areas),
+    expertise_applies = intersect(restore_vector(profile$expertise_areas), unname(EXPERTISE_AREAS)),
+    expertise_primary = intersect(restore_vector(profile$primary_expertise_areas),
+      intersect(restore_vector(profile$expertise_areas), unname(EXPERTISE_AREAS))),
     expertise_other = clean_text(profile$other_expertise)[1],
     years_experience = safe_number(profile$years_cure_related_experience),
     regions_worked = clean_text(profile$countries_or_regions)[1],
@@ -82,17 +141,25 @@ session_to_input_values <- function(data) {
     values[[paste0("product_availability_", id)]] <- clean_text(product$availability_code)[1]
     values[[paste0(prefix, "viral_load_threshold")]] <- clean_text(product$viral_load_threshold)[1]
     values[[paste0(prefix, "minimum_setting")]] <- restore_vector(product$delivery$minimum_setting)
-    for (field in c("immediate_monitoring", "long_term_monitoring")) {
+    for (field in "immediate_monitoring") {
       values[[paste0(prefix, field)]] <- restore_vector(product$delivery[[field]])
     }
-    for (field in c("immediate_monitoring_other", "long_term_monitoring_other")) {
+    for (field in "immediate_monitoring_other") {
       values[[paste0(prefix, field)]] <- clean_text(product$delivery[[field]])[1]
     }
-    for (domain in names(ELIGIBILITY_DOMAIN_LABELS)) {
-      values[[paste0(prefix, "eligibility_", domain)]] <- if (legacy) "" else clean_text(product$eligibility[[domain]])[1]
+    for (domain in c("age", "viral_suppression")) {
+      values[[paste0(prefix, "eligibility_", domain)]] <- if (percentile_schema) restore_vector(product$eligibility[[domain]]) else character(0)
     }
-    for (field in c("inpatient_admissions", "outpatient_visits")) {
-      values[[paste0(prefix, field)]] <- clean_text(product$regimen[[field]])[1]
+    for (domain in c("pregnancy", "other")) {
+      values[[paste0(prefix, "eligibility_", domain)]] <- if (percentile_schema) clean_text(product$eligibility[[domain]])[1] else ""
+    }
+    for (question in names(SCENARIO_RESPONSE_QUESTIONS)) {
+      triplet <- if (is_scenario_response_schema(metadata$schema_version)) product_scenario_responses(product, question) else NULL
+      for (scenario in SCENARIO_RESPONSE_KEYS) {
+        response <- if (is_scenario_triplet(triplet)) triplet[[scenario]] %||% unanswered_scenario_response() else unanswered_scenario_response()
+        values[[paste0(prefix, question, "_", scenario)]] <- if (length(validate_scenario_response(response, question)))
+          unanswered_scenario_response() else response
+      }
     }
     for (code in LETTERS[1:14]) {
       values[[paste0(prefix, "administrations_", code)]] <- ""
@@ -105,34 +172,43 @@ session_to_input_values <- function(data) {
       values[[paste0(prefix, "administrations_", code)]] <- clean_text(item$number)[1]
       values[[paste0(prefix, "administration_timing_", code)]] <- clean_text(item$administration_timing)[1]
     }
-    if (!legacy) for (item in product$outcome_assessments %||% list()) {
+    if (percentile_schema) for (item in product$outcome_assessments %||% list()) {
+      if (!clean_text(item$outcome)[1] %in% c("eradication", "remission")) next
       sustained <- identical(item$outcome, "remission")
-      rows <- if (sustained) {
-        if (percentage_schema) item$conditional_sustained_control else list()
-      } else item$conditional_failure
+      rows <- if (sustained) item$conditional_sustained_control else item$conditional_failure
       durability_stem <- if (sustained) "sustained_" else "failure_"
-      for (scenario in c("aspirational", "realistic")) {
-        values[[paste0(prefix, "initial_", item$outcome, "_", scenario)]] <- safe_number(item$initial_success[[scenario]])
+      for (percentile in c("p20", "p50", "p80")) {
+        values[[paste0(prefix, "initial_", item$outcome, "_", percentile)]] <- restore_numeric_estimate(item$initial_success[[percentile]])
         for (row in rows %||% list()) {
-          value <- safe_number(row[[scenario]])
-          values[[paste0(prefix, durability_stem, item$outcome, "_", row$followup_years, "_", scenario)]] <- value
+          year <- safe_number(row$followup_years)
+          if (!year %in% DURABILITY_YEARS) next
+          value <- restore_numeric_estimate(row[[percentile]])
+          values[[paste0(prefix, durability_stem, item$outcome, "_", year, "_", percentile)]] <- value
         }
       }
     }
     # Saved drafts override inactive blanks only; active values are the same inputs.
     for (name in names(product$input_state %||% list())) {
+      if (name %in% scenario_response_input_ids(id) && is_scenario_response_schema(metadata$schema_version)) {
+        question <- sub(paste0("^", prefix), "", name)
+        question <- sub("_(pessimistic|realistic|optimistic)$", "", question)
+        response <- product$input_state[[name]]
+        # Active observations take precedence; drafts restore hidden length only.
+        if (question == "art_free_control_length" && !identical(outcome, "R") &&
+            !length(validate_scenario_response(response, question))) values[[name]] <- response
+        next
+      }
       numeric_draft <- name %in% outcome_draft_input_ids(id)
       if (startsWith(name, prefix) && (numeric_draft ||
           grepl("_(administrations_[A-N]|administration_timing_[A-N]|viral_load_threshold)$", name))) {
         value <- product$input_state[[name]]
-        if (legacy && numeric_draft) next
-        if (!percentage_schema && grepl("_sustained_remission_", name, fixed = TRUE)) next
+        if (!percentile_schema && numeric_draft) next
         restored_name <- name
         if (legacy_component_codes && grepl("_administrations_[A-N]$", name)) {
           code <- sub(".*_administrations_", "", name)
           if (code %in% names(remap)) restored_name <- paste0(prefix, "administrations_", unname(remap[code]))
         }
-        restored_value <- if (numeric_draft) safe_number(value) else clean_text(value)[1]
+        restored_value <- if (numeric_draft) restore_numeric_estimate(value) else clean_text(value)[1]
         values[[restored_name]] <- restored_value
       }
     }
@@ -150,6 +226,34 @@ as_revised_session_data <- function(data, config = APP_CONFIG) {
   revised
 }
 
+validate_restored_clinical_eligibility <- function(data) {
+  allowed <- list(age = c("minors", "adult_18_65", "over_65", "uncertain"),
+                  viral_suppression = c("suppressed", "unsuppressed", "uncertain"))
+  for (product in data$products) {
+    eligibility <- product$eligibility %||% list()
+    fail <- function(domain) stop("Product ", product$product_id, " has invalid clinical eligibility for ", domain,
+      ". The interview was not restored; review the source JSON without changing the active session.", call. = FALSE)
+    if (!is.list(eligibility)) fail("the eligibility object")
+    for (domain in names(allowed)) {
+      response <- eligibility[[domain]]
+      # JSON multiselect arrays are lists when simplifyVector = FALSE.
+      if (!is.null(response) && length(response) &&
+          (!all(vapply(as.list(response), function(value) is.character(value) && length(value) == 1L && !is.na(value), logical(1))))) fail(domain)
+      selected <- restore_vector(response)
+      if (any(!selected %in% allowed[[domain]]) || anyDuplicated(selected) ||
+          ("uncertain" %in% selected && length(selected) > 1L)) fail(domain)
+    }
+    pregnancy <- eligibility$pregnancy
+    if (!is.null(pregnancy) && length(pregnancy) &&
+        (!is.character(pregnancy) || length(pregnancy) != 1L || is.na(pregnancy) ||
+          !pregnancy %in% c("", "yes", "no", "uncertain"))) fail("pregnancy/desire for pregnancy")
+    other <- eligibility$other
+    if (!is.null(other) && length(other) &&
+        (!is.character(other) || length(other) != 1L || is.na(other))) fail("Other")
+  }
+  invisible(TRUE)
+}
+
 read_session_for_restore <- function(path) {
   data <- jsonlite::read_json(path, simplifyVector = FALSE)
   if (!is.list(data) || !is.list(data$metadata) || !is.list(data$products) ||
@@ -157,15 +261,25 @@ read_session_for_restore <- function(path) {
     stop("The file is not a REALISE session record.", call. = FALSE)
   }
   schema <- clean_text(data$metadata$schema_version)[1]
-  if (!schema %in% c("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "2.0.0", "2.1.0", "2.2.0", "2.3.0")) stop("This session schema is not supported for recovery: ", schema, call. = FALSE)
+  if (!schema %in% c("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0")) stop("This session schema is not supported for recovery: ", schema, call. = FALSE)
   count <- length(data$products)
   ids <- vapply(data$products, function(product) safe_number(product$product_id), numeric(1))
   if (count < 1L || count > APP_CONFIG$maximum_product_count ||
       anyNA(ids) || any(ids != seq_len(count))) {
     stop("The session has invalid product identifiers or a product count outside the supported range.", call. = FALSE)
   }
+  # Reject mixed product histories before the server replaces any active inputs.
+  # The shared guard also protects readable and normalized exports.
+  assert_session_archive_identity(data)
+  if (is_percentile_session(data)) validate_restored_clinical_eligibility(data)
   legacy <- is_legacy_session(data)
   notes <- character(0)
+  if (!is_scenario_response_schema(schema)) notes <- c(notes,
+    "Earlier long-term monitoring selections and encounter text remain in historical responses and the original session archive. New scenario-specific control length, follow-up and encounter responses start unanswered.")
+  if (is_scenario_response_schema(schema) && has_unrestorable_scenario_source(data)) notes <- c(notes,
+    "Invalid scenario responses remain in the complete source archive. Unsupported controls restore as unanswered; no invalid value is converted into a valid response.")
+  if (!is_percentile_session(data)) notes <- c(notes,
+    "The complete original interview and nested archives are retained verbatim under legacy_session. Historical initial-success and durability scenarios, percentiles and eligibility text retain their original values and meanings. New P20/P50/P80 and categorical eligibility questions remain unanswered until newly elicited; other compatible responses are restored normally.")
   if (legacy) {
     notes <- c(notes, "The original interview, including retired fields, is retained verbatim under legacy_session. Complete the current initial-success, durability and eligibility questions; historical judgments have not been reinterpreted.")
     if (any(vapply(data$products, function(item) identical(clean_text(item$outcome_code)[1], "B"), logical(1)))) {
@@ -175,16 +289,26 @@ read_session_for_restore <- function(path) {
     if (!schema %in% c("1.0.0", "1.1.0") && any(vapply(data$products, function(item) "K" %in% restore_vector(item$component_codes), logical(1)))) {
       notes <- c(notes, "Contemporary ART (K) is retired from the active catalogue. Its original selections and responses remain archived; review products that included K.")
     }
-    if (length(setdiff(restore_vector(data$expert_profile$expertise_areas), unname(EXPERTISE_AREAS)))) notes <- c(notes, "Legacy expertise selections outside the revised options remain in the source record; review the revised expertise selections.")
   }
-  if (schema %in% c("2.0.0", "2.1.0", "2.2.0")) notes <- c(notes, "Historical ART-free durability counts and cumulative-loss estimates retain their original values and measurement definitions. They are available as historical records; the revised conditional-percentage questions remain unanswered until newly elicited. Initial-success, eradication and other current responses are restored unchanged. The original interview and retired fields are retained verbatim under legacy_session.")
+  retired_expertise <- setdiff(c(restore_vector(data$expert_profile$expertise_areas),
+                                restore_vector(data$expert_profile$primary_expertise_areas)), unname(EXPERTISE_AREAS))
+  if (length(retired_expertise)) notes <- c(notes, paste0(
+    "Retired or changed expertise codes and their original primary designations remain in the source record: ",
+    paste(unique(retired_expertise), collapse = ", "),
+    ". Review the revised expertise choices; no retired selection was merged into Drug development, Regulatory affairs or Other."))
+  if (is_percentile_session(data) && has_unrestorable_estimate_source(data)) notes <- c(notes,
+    "Malformed estimate values remain in the complete source archive. Values unsupported by numeric controls remain unanswered and are not treated as valid observations.")
   if (count < APP_CONFIG$minimum_product_target) notes <- c(notes, "The core three-product workspace has been restored; complete the additional core products.")
   list(
     input_values = session_to_input_values(data),
     n_products = max(APP_CONFIG$minimum_product_target, count),
     started_at = clean_text(data$metadata$session_started_at_utc %||% format_utc())[1],
-    legacy_session = if (requires_session_archive(data)) data else data$legacy_session %||%
-      if (any(vapply(data$products, function(product) !is.null(product$historical_durability), logical(1)))) data else NULL,
+    # Pass a current snapshot as archive context so richer per-product archives
+    # are retained. Assembly unwraps its legacy_session without adding nesting.
+    legacy_session = if (requires_session_archive(data) || !is.null(data$legacy_session) ||
+      any(vapply(data$products, function(product) !is.null(product$historical_durability) ||
+        !is.null(product$historical_outcome_assessments) || !is.null(product$historical_eligibility) ||
+        !is.null(product$historical_questionnaire_responses), logical(1)))) data else NULL,
     notes = notes
   )
 }

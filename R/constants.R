@@ -43,7 +43,7 @@ COMPONENT_LIBRARY <- data.frame(
   stringsAsFactors = FALSE
 )
 
-EXPERTISE_AREAS <- c(
+HISTORICAL_EXPERTISE_AREAS <- c(
   "HIV cure basic science researcher" = "hiv_cure_basic_science",
   "HIV cure clinical trialist" = "hiv_cure_clinical_trialist",
   "Cell and gene therapy expert" = "cell_gene_therapy",
@@ -54,6 +54,19 @@ EXPERTISE_AREAS <- c(
   "Clinical pharmacologist / drug-development scientist" = "clinical_pharmacology",
   "Biotechnology/pharmaceutical HIV cure product-development expert" = "industry_product_development",
   "Regulatory scientists with HIV/gene-cell therapy expertise" = "regulatory_gene_cell",
+  "Other relevant expertise; please specify" = "other"
+)
+
+EXPERTISE_AREAS <- c(
+  "HIV cure basic science" = "hiv_cure_basic_science",
+  "HIV cure clinical trials" = "hiv_cure_clinical_trialist",
+  "Cell and gene therapy" = "cell_gene_therapy",
+  "HIV immunology" = "hiv_immunology",
+  "Therapeutic vaccine" = "therapeutic_vaccine",
+  "Broadly neutralizing antibody" = "bnab_expert",
+  "Latency-targeting / reservoir intervention" = "latency_reservoir_expert",
+  "Drug development" = "drug_development",
+  "Regulatory affairs" = "regulatory_affairs",
   "Other relevant expertise; please specify" = "other"
 )
 
@@ -75,14 +88,22 @@ OUTCOME_CHOICES <- c(
   "ART-free viral control" = "R",
   "Unable to judge / uncertain" = "U"
 )
-DURABILITY_YEARS <- c(1L, 2L, 5L, 10L)
+DURABILITY_YEARS <- c(1L, 2L, 5L, 10L, 20L)
+ESTIMATE_PERCENTILES <- c("p20", "p50", "p80")
 SCENARIO_CHOICES <- c("Aspirational" = "aspirational", "Realistic" = "realistic")
-ELIGIBILITY_DOMAIN_LABELS <- c(
+LEGACY_ELIGIBILITY_DOMAIN_LABELS <- c(
   age = "Age considerations",
   viral_suppression = "Need for viral suppression",
   cd4 = "CD4 count",
   early_treatment = "Early treatment / acute HIV infection",
   pregnancy = "Pregnancy-related restrictions / desire for childbearing"
+)
+ELIGIBILITY_DOMAIN_LABELS <- c(age = "Age", viral_suppression = "Viral suppression",
+  pregnancy = "Pregnancy/desire for pregnancy", other = "Other")
+ELIGIBILITY_CHOICES <- list(
+  age = c("Minors (<18 years)" = "minors", "18\u201365 years" = "adult_18_65", ">65 years" = "over_65", "Uncertain" = "uncertain"),
+  viral_suppression = c("Suppressed" = "suppressed", "Unsuppressed" = "unsuppressed", "Uncertain" = "uncertain"),
+  pregnancy = c("Yes" = "yes", "No" = "no", "Uncertain" = "uncertain")
 )
 AVAILABILITY_CHOICES <- c(
   "Within 10 years" = "0-10",
@@ -128,3 +149,23 @@ BIOLOGICAL_ELIGIBILITY_CHOICES <- c(
 )
 DURATION_UNITS <- c("Weeks" = "weeks", "Months" = "months", "Years" = "years")
 PERCENTILES <- c("p5", "p50", "p95")
+
+SCENARIO_RESPONSE_KEYS <- c("pessimistic", "realistic", "optimistic")
+SCENARIO_RESPONSE_LABELS <- c(pessimistic = "Pessimistic", realistic = "Realistic", optimistic = "Optimistic")
+SCENARIO_RESPONSE_QUESTIONS <- list(
+  art_free_control_length = list(label = "length of ART free control", question_id = "art_free_control_length",
+    subsection = "3.2.3", unit = "years", min = 1, max = 20,
+    categories = c(less_than_1 = "Less than 1 year", more_than_20 = "More than 20 years"), zero = FALSE),
+  followup_frequency = list(label = "How frequent is follow-up required?", question_id = "delivery.followup_frequency",
+    subsection = "3.5", unit = "months", min = 1, max = 12,
+    categories = c(more_than_12 = "More than 12 months"), zero = FALSE),
+  treatment_duration = list(label = "Total Duration of Treatment", question_id = "regimen.treatment_duration",
+    subsection = "3.6", unit = "months", min = 1, max = 12,
+    categories = c(below_1_month = "<1 month", above_12_months = ">12 months"), zero = FALSE),
+  inpatient_admissions = list(label = "Number of inpatient admissions", question_id = "regimen.inpatient_admissions",
+    subsection = "3.6", unit = "admissions", min = 1, max = 10,
+    categories = c(more_than_10 = "More than 10"), zero = TRUE),
+  outpatient_visits = list(label = "Number of outpatient treatment visits", question_id = "regimen.outpatient_visits",
+    subsection = "3.6", unit = "visits", min = 1, max = 10,
+    categories = c(more_than_10 = "More than 10"), zero = TRUE)
+)
